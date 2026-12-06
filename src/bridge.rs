@@ -17,6 +17,7 @@ pub mod qobject {
         #[qproperty(QStringList, names)]
         #[qproperty(QStringList, icons)]
         #[qproperty(QStringList, glyphs)]
+        #[qproperty(QStringList, execs)]
         type AppModel = super::AppModelRust;
 
         /// Launch app `index` on the compositor socket `socket`.
@@ -43,6 +44,7 @@ pub struct AppModelRust {
     names: QStringList,
     icons: QStringList,
     glyphs: QStringList,
+    execs: QStringList,
     apps: Vec<App>,
 }
 
@@ -70,7 +72,9 @@ impl qobject::AppModel {
         let names: QStringList = list.iter().map(|a| QString::from(&a.name)).collect();
         let icons: QStringList = list.iter().map(|a| QString::from(&a.icon)).collect();
         let glyphs: QStringList = list.iter().map(|a| QString::from(&a.glyph)).collect();
+        let execs: QStringList = list.iter().map(|a| QString::from(&a.exec_name())).collect();
         self.as_mut().rust_mut().apps = list;
+        self.as_mut().set_execs(execs);
         self.as_mut().set_glyphs(glyphs);
         self.as_mut().set_ids(ids);
         self.as_mut().set_names(names);

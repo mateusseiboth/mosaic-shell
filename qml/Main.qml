@@ -28,6 +28,8 @@ WaylandCompositor {
 
     XdgShell {
         onToplevelCreated: (toplevel, xdgSurface) => {
+            console.info("mosaic-shell: window opened:", toplevel.appId || "(app id not set yet)")
+            toplevel.appIdChanged.connect(() => console.info("mosaic-shell: app id:", toplevel.appId))
             toplevel.sendMaximized(Qt.size(appArea.width, appArea.height))
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
@@ -61,8 +63,11 @@ WaylandCompositor {
                 function launch(appIndex, title, icon) {
                     // WP resumes a running app instead of opening a second copy.
                     const id = apps.ids[appIndex]
-                    for (let i = 0; i < windows.count; i++)
-                        if (windows.get(i).toplevel.appId === id) { pages.toStart(); showWindow(i); return }
+                    const exe = apps.execs[appIndex]
+                    for (let i = 0; i < windows.count; i++) {
+                        const appId = windows.get(i).toplevel.appId
+                        if (appId === id || (exe && appId === exe)) { pages.toStart(); showWindow(i); return }
+                    }
 
                     splash.title = title
                     splash.icon = icon
@@ -92,7 +97,8 @@ WaylandCompositor {
                 }
 
                 function iconFor(appId) {
-                    const i = apps.ids.indexOf(appId)
+                    let i = apps.ids.indexOf(appId)
+                    if (i < 0) i = apps.execs.indexOf(appId)
                     return i >= 0 ? (apps.glyphs[i] || apps.icons[i]) : ""
                 }
 
@@ -215,7 +221,7 @@ WaylandCompositor {
                                     Image {
                                         anchors.centerIn: parent
                                         width: 34; height: 34
-                                        source: surf.shellSurface.toplevel ? shell.iconFor(surf.shellSurface.toplevel.appId) : ""
+                                        source: surf.shellSurface && surf.shellSurface.toplevel ? shell.iconFor(surf.shellSurface.toplevel.appId) : ""
                                         sourceSize: Qt.size(68, 68)
                                     }
                                 }
@@ -225,7 +231,7 @@ WaylandCompositor {
                                     anchors.right: closeGlyph.left
                                     anchors.verticalCenter: parent.verticalCenter
                                     elide: Text.ElideRight
-                                    text: surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
+                                    text: surf.shellSurface && surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
                                     color: Theme.foreground
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 30
@@ -438,7 +444,7 @@ WaylandCompositor {
                     status: sysStatus
                     notifications: notes
                     iconFor: (id) => shell.iconFor(id)
-                    onOpenSettings: shell.launchById("settings")
+                    onOpenSettings: shell.launchById(apps.ids.includes("org.mosaic.Settings") ? "org.mosaic.Settings" : "settings")
                     onOpenApp: (id) => shell.launchById(id)
                     onToggleRotationLock: rotationLocked = !rotationLocked
                     onLockRequested: lockScreen.lockNow()

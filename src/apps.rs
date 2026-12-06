@@ -103,6 +103,15 @@ fn strip_field_codes(exec: &str) -> String {
         .join(" ")
 }
 
+impl App {
+    /// Executable basename, e.g. "mosaic-settings" — Qt apps without a
+    /// desktop file name use it as their Wayland app id.
+    pub fn exec_name(&self) -> String {
+        let first = self.exec.split_whitespace().find(|t| !t.contains('=') && *t != "env").unwrap_or("");
+        first.rsplit('/').next().unwrap_or("").to_string()
+    }
+}
+
 /// Icon name or path → `file://` URL (empty if not found).
 pub fn icon_url(name: &str) -> String {
     find_icon(name, &data_dirs())
