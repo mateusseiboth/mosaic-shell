@@ -17,6 +17,7 @@ Item {
     signal openSettings()
     signal openApp(string desktopEntry)
     signal toggleRotationLock()
+    signal lockRequested()
     property bool rotationLocked: false
     // Maps a desktop id to an icon URL (the shell knows the installed apps).
     property var iconFor: (id) => ""
@@ -336,6 +337,7 @@ Item {
           on: () => false, available: () => true,
           toggle: () => { ac.close(); ac.openSettings() } },
         { icon: "lock_closed", label: "Bloquear",
-          on: () => false, available: () => false, toggle: () => {} }
+          on: () => false, available: () => true,
+          toggle: () => { ac.close(); ac.lockRequested() } }
     ]
 }

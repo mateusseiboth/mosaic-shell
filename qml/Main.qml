@@ -13,6 +13,7 @@ WaylandCompositor {
 
     AppModel { id: apps }
     SystemStatus { id: sysStatus }
+    Session { id: session }
     Notifications {
         id: notes
         onArrived: (id, app, summary, body, icon) => {
@@ -390,6 +391,13 @@ WaylandCompositor {
                             () => save("toast"),
                             () => { toast.shown = false; volume.poke() },
                             () => save("volume"),
+                            () => lockScreen.lockNow(),
+                            () => save("lock"),
+                            () => { lockScreen.showPin(); session.unlock("0000") },
+                            () => save("lock-pin"),
+                            () => { lockScreen.locked = false; curtain.show() },
+                            () => save("power"),
+                            () => curtain.hide(),
                         ]
                         if (demo.length > 0) steps.push(
                             () => open(demo[0]),
@@ -433,6 +441,7 @@ WaylandCompositor {
                     onOpenSettings: shell.launchById("settings")
                     onOpenApp: (id) => shell.launchById(id)
                     onToggleRotationLock: rotationLocked = !rotationLocked
+                    onLockRequested: lockScreen.lockNow()
                 }
 
                 Toast {
@@ -449,6 +458,42 @@ WaylandCompositor {
                     z: 31
                     status: sysStatus
                 }
+
+                LockScreen {
+                    id: lockScreen
+                    anchors.fill: parent
+                    z: 100
+                    session: session
+                    notifications: notes
+                    iconFor: (id) => shell.iconFor(id)
+                }
+
+                PowerCurtain {
+                    id: curtain
+                    anchors.fill: parent
+                    z: 110
+                    onPowerOff: session.powerOff()
+                }
+
+                // Power key: a short press locks, holding it drops the power-off
+                // curtain. Held keys auto-repeat, so "held" = repeats for ~1 s.
+                QtObject {
+                    id: power
+                    property real since: 0
+                    property bool longFired: false
+                    function pressed() {
+                        const now = Date.now()
+                        if (!release.running) { since = now; longFired = false }
+                        release.restart()
+                        if (!longFired && now - since > 900) { longFired = true; curtain.show() }
+                    }
+                }
+                Timer {
+                    id: release
+                    interval: 350
+                    onTriggered: if (!power.longFired && !curtain.shown) lockScreen.lockNow()
+                }
+                Shortcut { sequence: Qt.Key_PowerOff; context: Qt.ApplicationShortcut; onActivated: power.pressed() }
 
                 // Hardware keys reach the shell before any app.
                 Shortcut { sequence: "VolumeUp"; context: Qt.ApplicationShortcut; onActivated: volume.step(5) }

@@ -63,6 +63,29 @@ pub mod qobject {
         fn arrived(self: Pin<&mut Notifications>, id: i32, app: &QString, summary: &QString, body: &QString, icon: &QString);
     }
 
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qproperty(QString, display_name)]
+        #[qproperty(bool, checking)]
+        type Session = super::SessionRust;
+
+        /// Check the PIN/password with PAM; answers with unlocked() or rejected().
+        #[qinvokable]
+        fn unlock(self: Pin<&mut Session>, secret: &QString);
+        #[qinvokable]
+        fn power_off(self: &Session);
+
+        #[qsignal]
+        fn unlocked(self: Pin<&mut Session>);
+        #[qsignal]
+        fn rejected(self: Pin<&mut Session>);
+    }
+
+    impl cxx_qt::Threading for Session {}
+    impl cxx_qt::Initialize for Session {}
+
     impl cxx_qt::Threading for SystemStatus {}
     impl cxx_qt::Initialize for SystemStatus {}
     impl cxx_qt::Threading for Notifications {}
@@ -257,5 +280,46 @@ impl qobject::Notifications {
         for id in ids {
             self.reply(Reply::Closed { id, reason: 2 });
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Session: lock screen unlock and power off
+
+#[derive(Default)]
+pub struct SessionRust {
+    display_name: QString,
+    checking: bool,
+}
+
+impl cxx_qt::Initialize for qobject::Session {
+    fn initialize(self: Pin<&mut Self>) {
+        self.set_display_name(QString::from(&crate::session::display_name()));
+    }
+}
+
+impl qobject::Session {
+    fn unlock(mut self: Pin<&mut Self>, secret: &QString) {
+        if *self.checking() {
+            return;
+        }
+        self.as_mut().set_checking(true);
+        let secret = secret.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let ok = crate::session::check(&secret);
+            let _ = qt.queue(move |mut o| {
+                o.as_mut().set_checking(false);
+                if ok {
+                    o.as_mut().unlocked();
+                } else {
+                    o.as_mut().rejected();
+                }
+            });
+        });
+    }
+
+    fn power_off(&self) {
+        std::thread::spawn(crate::session::power_off);
     }
 }

@@ -14,6 +14,10 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 |---|---|---|
 | ![Action Center](docs/screenshots/actioncenter.png) | ![Expanded](docs/screenshots/actioncenter-expanded.png) | ![Toast](docs/screenshots/toast.png) |
 
+| Lock screen | Power off |
+|---|---|
+| ![Lock](docs/screenshots/lock.png) | ![Power off](docs/screenshots/power.png) |
+
 ## Part of Mosaic
 
 | Repository | What |
@@ -35,9 +39,13 @@ Early work. It does today:
 - Action Center: pull down from the status bar. Quick actions that work (Wi-Fi, Bluetooth, airplane mode, mute, camera, settings), "Expandir" for the full set, brightness slider (logind), notifications grouped by app; tap to open, swipe right to dismiss, "Limpar tudo".
 - Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top.
 - Volume keys show the volume banner (PipeWire through `wpctl`).
+- Lock screen: clock, date and an icon per app with its notification count; swipe up for the PIN pad, checked with PAM (`dist/pam.d/mosaic`). A short press of the power key locks; holding it drops the "deslize para baixo para desligar" curtain (logind). Power off only acts on the device (`eglfs`) or with `MOSAIC_ALLOW_POWER=1`, so a nested test never turns the desktop off.
+- The accent colour is shared by every app and changes live (`~/.config/mosaic/theme.ini`).
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
-Next: lock screen and power menu ("slide down to power off"), live tile updates over D-Bus, and the built-in apps (Settings, Phone, Messaging, Music, Camera).
+Next: the built-in apps (Settings, Messaging, Phone, Music, Camera), then live tile updates over D-Bus.
+
+The PIN is the user's password, so on the phone use a numeric password (as with other Linux phone shells).
 
 ## Building
 
