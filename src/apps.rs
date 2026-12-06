@@ -229,6 +229,12 @@ pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
         .env("MOZ_ENABLE_WAYLAND", "1")
         // Keep apps off the host's X server when running nested.
         .env_remove("DISPLAY")
+        // The shell's own scaling and eglfs settings are not for its clients:
+        // they scale by the output's scale factor instead.
+        .env_remove("QT_SCALE_FACTOR")
+        .env_remove("QT_QPA_EGLFS_INTEGRATION")
+        .env_remove("QT_QPA_EGLFS_ALWAYSSET_MODE")
+        .env_remove("QT_QPA_EGLFS_KMS_CONFIG")
         .stdin(Stdio::null())
         .process_group(0)
         .spawn()?;

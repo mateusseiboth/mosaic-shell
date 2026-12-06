@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Mosaic
+Comment=Windows Phone–style phone shell
+Exec=/usr/local/bin/mosaic-session
+Type=Application
+DesktopNames=Mosaic

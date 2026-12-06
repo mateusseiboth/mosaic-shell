@@ -41,6 +41,9 @@ WaylandCompositor {
 
     WaylandOutput {
         sizeFollowsWindow: true
+        // Clients draw at the screen's density (3 on a 1080x2400 phone at
+        // 2.5x), and the compositor scales their buffers down: sharp text.
+        scaleFactor: Math.max(1, Math.ceil(win.screen ? win.screen.devicePixelRatio : 1))
         window: Window {
             id: win
             // lisa: 1080x2400 at scale 2.5 = 432x960 logical.
@@ -360,6 +363,19 @@ WaylandCompositor {
                         color: Theme.subtle
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSmall
+                    }
+                }
+
+                // Remote screenshot of the shell's own UI (app windows are not
+                // included): touch $XDG_RUNTIME_DIR/mosaic-screenshot-request and
+                // the shell writes mosaic-screenshot.png next to it.
+                Timer {
+                    interval: 1000
+                    running: true
+                    repeat: true
+                    onTriggered: {
+                        const path = apps.screenshotRequested()
+                        if (path) win.contentItem.grabToImage(r => r.saveToFile(path))
                     }
                 }
 

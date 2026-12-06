@@ -1,0 +1,15 @@
+#!/bin/sh
+# Starts the Mosaic shell straight on DRM/KMS; installed as
+# /usr/local/bin/mosaic-session and listed in /usr/share/wayland-sessions.
+export QT_QPA_PLATFORM=eglfs
+export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+export QT_QPA_EGLFS_ALWAYSSET_MODE=1
+# 1080x2400 panel -> 432x960 logical.
+export QT_SCALE_FACTOR="${MOSAIC_SCALE:-2.5}"
+export XDG_CURRENT_DESKTOP=Mosaic
+export XDG_SESSION_DESKTOP=mosaic
+[ -z "$DBUS_SESSION_BUS_ADDRESS" ] && [ -S "$XDG_RUNTIME_DIR/bus" ] && \
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+# QML errors and app output go to the journal: journalctl -t mosaic-shell
+export QT_FORCE_STDERR_LOGGING=1
+exec systemd-cat -t mosaic-shell /usr/local/bin/mosaic-shell

@@ -24,6 +24,11 @@ pub mod qobject {
         #[qinvokable]
         fn launch(self: &AppModel, index: i32, socket: &QString) -> bool;
 
+        /// If $XDG_RUNTIME_DIR/mosaic-screenshot-request exists, remove it and
+        /// return where to save the screenshot; otherwise "".
+        #[qinvokable]
+        fn screenshot_requested(self: &AppModel) -> QString;
+
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
@@ -63,6 +68,16 @@ impl qobject::AppModel {
                 eprintln!("mosaic-shell: failed to launch {}: {e}", app.id);
                 false
             }
+        }
+    }
+
+    fn screenshot_requested(&self) -> QString {
+        let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") else { return QString::default() };
+        let req = std::path::Path::new(&dir).join("mosaic-screenshot-request");
+        if std::fs::remove_file(&req).is_ok() {
+            QString::from(&format!("{dir}/mosaic-screenshot.png"))
+        } else {
+            QString::default()
         }
     }
 
