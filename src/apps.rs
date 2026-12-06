@@ -1,0 +1,228 @@
+//! Installed applications (`.desktop` files), icon lookup and launching.
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+#[derive(Debug, Clone)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+    pub exec: String,
+    /// `file://` URL, or empty when no icon was found.
+    pub icon: String,
+    /// Monochrome `-symbolic` icon (tinted white on tiles), or empty.
+    pub glyph: String,
+}
+
+fn data_dirs() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    let home = std::env::var("HOME").ok().map(PathBuf::from);
+    match std::env::var("XDG_DATA_HOME") {
+        Ok(d) => v.push(PathBuf::from(d)),
+        Err(_) => v.extend(home.map(|h| h.join(".local/share"))),
+    }
+    let sys = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    v.extend(sys.split(':').filter(|s| !s.is_empty()).map(PathBuf::from));
+    v
+}
+
+pub fn discover() -> Vec<App> {
+    let lang = std::env::var("LANG").unwrap_or_default();
+    let lang = lang.split('.').next().unwrap_or("").to_string(); // pt_BR
+    let short = lang.split('_').next().unwrap_or("").to_string(); // pt
+
+    let dirs = data_dirs();
+    let mut seen = HashSet::new();
+    let mut apps = Vec::new();
+    for dir in &dirs {
+        let Ok(entries) = fs::read_dir(dir.join("applications")) else { continue };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.extension().is_none_or(|e| e != "desktop") {
+                continue;
+            }
+            let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            // The first directory wins (user overrides system).
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            if let Some(app) = parse(&path, id, &lang, &short, &dirs) {
+                apps.push(app);
+            }
+        }
+    }
+    apps.sort_by_key(|a| a.name.to_lowercase());
+    apps
+}
+
+fn parse(path: &Path, id: String, lang: &str, short: &str, dirs: &[PathBuf]) -> Option<App> {
+    let text = fs::read_to_string(path).ok()?;
+    let mut in_entry = false;
+    let (mut name, mut name_lang, mut name_short) = (None, None, None);
+    let (mut exec, mut icon) = (None, None);
+    let mut is_app = false;
+
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if !in_entry {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim());
+        match k {
+            "Type" => is_app = v == "Application",
+            "Name" => name = Some(v.to_string()),
+            "Exec" => exec = Some(v.to_string()),
+            "Icon" => icon = Some(v.to_string()),
+            "NoDisplay" | "Hidden" | "Terminal" if v == "true" => return None,
+            _ if k == format!("Name[{lang}]") => name_lang = Some(v.to_string()),
+            _ if k == format!("Name[{short}]") => name_short = Some(v.to_string()),
+            _ => {}
+        }
+    }
+    if !is_app {
+        return None;
+    }
+    Some(App {
+        id,
+        name: name_lang.or(name_short).or(name)?,
+        exec: strip_field_codes(&exec?),
+        glyph: icon.as_deref().map(|i| find_glyph(i, dirs)).unwrap_or_default(),
+        icon: icon.map(|i| find_icon(&i, dirs)).unwrap_or_default(),
+    })
+}
+
+fn strip_field_codes(exec: &str) -> String {
+    exec.split_whitespace()
+        .filter(|t| !(t.len() == 2 && t.starts_with('%')))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Minimal icon lookup: hicolor and a couple of common themes, largest first.
+fn find_icon(name: &str, dirs: &[PathBuf]) -> String {
+    let url = |p: &Path| format!("file://{}", p.display());
+    let p = Path::new(name);
+    if p.is_absolute() {
+        return if p.exists() { url(p) } else { String::new() };
+    }
+    const THEMES: &[&str] = &["hicolor", "Adwaita", "breeze"];
+    const SIZES: &[&str] = &["scalable", "512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48"];
+    for dir in dirs {
+        for theme in THEMES {
+            for size in SIZES {
+                for ext in ["svg", "png"] {
+                    let f = dir.join(format!("icons/{theme}/{size}/apps/{name}.{ext}"));
+                    if f.exists() {
+                        return url(&f);
+                    }
+                }
+            }
+        }
+        for ext in ["svg", "png"] {
+            let f = dir.join(format!("pixmaps/{name}.{ext}"));
+            if f.exists() {
+                return url(&f);
+            }
+        }
+    }
+    String::new()
+}
+
+/// `<name>-symbolic.svg`: single-colour line art, the closest thing to WP tile glyphs.
+fn find_glyph(name: &str, dirs: &[PathBuf]) -> String {
+    if Path::new(name).is_absolute() {
+        return String::new();
+    }
+    let file = format!("{name}-symbolic.svg");
+    for dir in dirs {
+        for sub in ["hicolor/symbolic/apps", "hicolor/scalable/apps", "Adwaita/symbolic/apps", "Adwaita/scalable/apps"] {
+            let f = dir.join("icons").join(sub).join(&file);
+            if f.exists() {
+                return white_copy(&f, name).unwrap_or_default();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Symbolic icons are drawn in a dark grey; tiles need them white. Write a
+/// recoloured copy to the cache (no shader needed, works on any renderer).
+fn white_copy(src: &Path, name: &str) -> Option<String> {
+    let cache = std::env::var("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|_| std::env::var("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .ok()?
+        .join("mosaic-shell/glyphs");
+    let dst = cache.join(format!("{name}.svg"));
+    let fresh = |d: &Path| {
+        let (Ok(a), Ok(b)) = (fs::metadata(src), fs::metadata(d)) else { return false };
+        matches!((a.modified(), b.modified()), (Ok(x), Ok(y)) if y >= x)
+    };
+    if !fresh(&dst) {
+        let svg = fs::read_to_string(src).ok()?;
+        // Qt SVG ignores masks and filters: such icons would become solid squares.
+        if svg.contains("<mask") || svg.contains("<filter") {
+            return None;
+        }
+        let svg = recolor_white(&svg);
+        fs::create_dir_all(&cache).ok()?;
+        fs::write(&dst, svg).ok()?;
+    }
+    Some(format!("file://{}", dst.display()))
+}
+
+/// Every `#rgb`/`#rrggbb` colour becomes white, and the root gets a white
+/// fill so paths without an explicit colour (default black) turn white too.
+fn recolor_white(svg: &str) -> String {
+    let b = svg.as_bytes();
+    let mut out = String::with_capacity(svg.len() + 16);
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'#' && i > 0 && matches!(b[i - 1], b'"' | b'\'' | b':' | b' ') {
+            let n = b[i + 1..].iter().take_while(|c| c.is_ascii_hexdigit()).count();
+            if n == 3 || n == 6 {
+                out.push_str("#ffffff");
+                i += 1 + n;
+                continue;
+            }
+        }
+        let ch = svg[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    // Some icons (e.g. GNOME Calculator) use `rgb(…)` instead of hex.
+    while let Some(start) = out.find("rgb(") {
+        let Some(len) = out[start..].find(')') else { break };
+        out.replace_range(start..start + len + 1, "#ffffff");
+    }
+    out.replacen("<svg", "<svg fill=\"#ffffff\"", 1)
+}
+
+/// Start `app` as a client of our compositor (`socket` = its WAYLAND_DISPLAY).
+pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("exec {}", app.exec))
+        .env("WAYLAND_DISPLAY", socket)
+        .env("QT_QPA_PLATFORM", "wayland")
+        .env("GDK_BACKEND", "wayland")
+        .env("SDL_VIDEODRIVER", "wayland")
+        .env("MOZ_ENABLE_WAYLAND", "1")
+        // Keep apps off the host's X server when running nested.
+        .env_remove("DISPLAY")
+        .stdin(Stdio::null())
+        .process_group(0)
+        .spawn()?;
+    // Reap it when it exits so it doesn't linger as a zombie.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+use std::os::unix::process::CommandExt;
