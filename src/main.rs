@@ -1,5 +1,8 @@
 mod apps;
 mod bridge;
+mod bridge_system;
+mod notifications;
+mod system;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 

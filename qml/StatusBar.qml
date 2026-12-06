@@ -1,39 +1,136 @@
 import QtQuick
 import Mosaic.Controls
 
-// Thin status bar along the top. Signal/battery come from D-Bus later.
+// Status bar along the top, 10 Mobile layout: signal bars, network type
+// and Wi-Fi on the left; battery and clock on the right.
+// Pull down from it to open the Action Center (handled in Main.qml).
 Item {
     id: bar
-    height: 24
+    height: 26
 
+    property var status        // SystemStatus
     property date now: new Date()
     Timer { interval: 5000; running: true; repeat: true; onTriggered: bar.now = new Date() }
 
     Row {
         anchors.left: parent.left
-        anchors.leftMargin: 10
+        anchors.leftMargin: Theme.margin
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
-        // Signal strength bars (placeholder).
-        Repeater {
-            model: 5
-            Rectangle {
-                required property int index
-                width: 3
-                height: 4 + index * 2
-                anchors.bottom: parent.bottom
-                color: index < 4 ? Theme.foreground : "#66ffffff"
+        spacing: 6
+
+        // Cellular: five rising bars, the empty ones dim.
+        Row {
+            visible: bar.status && bar.status.cellStrength >= 0
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 1.5
+            readonly property int level: bar.status ? Math.ceil(bar.status.cellStrength / 20) : 0
+            Repeater {
+                model: 5
+                Rectangle {
+                    required property int index
+                    width: 3
+                    height: 3 + index * 2
+                    anchors.bottom: parent.bottom
+                    color: index < parent.level ? Theme.foreground : "#59ffffff"
+                }
+            }
+        }
+        Text {
+            visible: bar.status && bar.status.cellTech.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: bar.status ? bar.status.cellTech : ""
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+        }
+
+        // Wi-Fi: four arcs, filled up to the signal level.
+        Canvas {
+            id: wifi
+            visible: bar.status && bar.status.wifiEnabled && bar.status.wifiStrength >= 0
+            width: 16
+            height: 12
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property int level: bar.status ? Math.max(1, Math.ceil(bar.status.wifiStrength / 25)) : 0
+            onLevelChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                const cx = width / 2, cy = height
+                // Dot, then three arcs.
+                for (let i = 0; i < 4; i++) {
+                    ctx.strokeStyle = ctx.fillStyle = i < level ? "#ffffff" : "#59ffffff"
+                    if (i === 0) {
+                        ctx.beginPath(); ctx.arc(cx, cy - 1.5, 1.6, 0, Math.PI * 2); ctx.fill()
+                    } else {
+                        ctx.lineWidth = 1.6
+                        ctx.beginPath()
+                        ctx.arc(cx, cy, 1.5 + i * 3.4, Math.PI * 1.25, Math.PI * 1.75)
+                        ctx.stroke()
+                    }
+                }
             }
         }
     }
 
-    Text {
+    Row {
         anchors.right: parent.right
-        anchors.rightMargin: 10
+        anchors.rightMargin: Theme.margin
         anchors.verticalCenter: parent.verticalCenter
-        text: Qt.formatTime(bar.now, "HH:mm")
-        color: Theme.foreground
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSmall
+        spacing: 8
+
+        // Battery: outline, fill by charge, bolt while charging.
+        Item {
+            visible: bar.status && bar.status.battery >= 0
+            width: 25
+            height: 12
+            anchors.verticalCenter: parent.verticalCenter
+            Rectangle {
+                id: shell
+                width: 22; height: 12
+                color: "transparent"
+                border.color: Theme.foreground
+                border.width: 1.3
+                Rectangle {
+                    x: 2.5; y: 2.5
+                    height: parent.height - 5
+                    width: Math.max(1, (parent.width - 5) * (bar.status ? bar.status.battery : 0) / 100)
+                    color: bar.status && bar.status.battery <= 15 && !bar.status.charging ? Theme.error : Theme.foreground
+                }
+            }
+            Rectangle {
+                anchors.left: shell.right
+                anchors.verticalCenter: shell.verticalCenter
+                width: 2; height: 5
+                color: Theme.foreground
+            }
+            // Charging bolt, drawn so it stays monochrome.
+            Canvas {
+                anchors.centerIn: shell
+                width: 8; height: 12
+                visible: bar.status && bar.status.charging
+                onPaint: {
+                    const c = getContext("2d")
+                    c.reset()
+                    c.fillStyle = "#ffffff"
+                    c.strokeStyle = "#000000"
+                    c.lineWidth = 1.2
+                    c.beginPath()
+                    c.moveTo(5.5, 0); c.lineTo(0.5, 7); c.lineTo(3.8, 7)
+                    c.lineTo(2.5, 12); c.lineTo(7.5, 5); c.lineTo(4.2, 5); c.closePath()
+                    c.stroke(); c.fill()
+                }
+            }
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Qt.formatTime(bar.now, "HH:mm")
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+        }
     }
 }

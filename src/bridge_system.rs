@@ -1,0 +1,261 @@
+//! QML elements for system state (`SystemStatus`) and notifications
+//! (`Notifications`). Both do their D-Bus work on threads of their own and
+//! hand results back to the Qt thread.
+
+#[cxx_qt::bridge]
+pub mod qobject {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qproperty(i32, battery)]
+        #[qproperty(bool, charging)]
+        #[qproperty(bool, wifi_enabled)]
+        #[qproperty(i32, wifi_strength)]
+        #[qproperty(QString, wifi_ssid)]
+        #[qproperty(bool, wwan_enabled)]
+        #[qproperty(i32, cell_strength)]
+        #[qproperty(QString, cell_tech)]
+        #[qproperty(bool, bt_available)]
+        #[qproperty(bool, bt_enabled)]
+        #[qproperty(f64, brightness)]
+        #[qproperty(i32, volume)]
+        #[qproperty(bool, muted)]
+        type SystemStatus = super::SystemStatusRust;
+
+        #[qinvokable]
+        fn set_wifi(self: &SystemStatus, on: bool);
+        #[qinvokable]
+        fn set_bluetooth(self: &SystemStatus, on: bool);
+        #[qinvokable]
+        fn set_airplane(self: &SystemStatus, on: bool);
+        #[qinvokable]
+        fn set_backlight(self: &SystemStatus, value: f64);
+        #[qinvokable]
+        fn volume_step(self: &SystemStatus, percent: i32);
+        #[qinvokable]
+        fn set_volume_level(self: &SystemStatus, value: f64);
+        #[qinvokable]
+        fn set_mute(self: &SystemStatus, on: bool);
+
+        #[qobject]
+        #[qml_element]
+        /// JSON array of notifications, newest first.
+        #[qproperty(QString, json)]
+        #[qproperty(i32, count)]
+        /// False when another notification server owns the bus name.
+        #[qproperty(bool, available)]
+        type Notifications = super::NotificationsRust;
+
+        #[qinvokable]
+        fn dismiss(self: Pin<&mut Notifications>, id: i32);
+        #[qinvokable]
+        fn activate(self: Pin<&mut Notifications>, id: i32);
+        #[qinvokable]
+        fn clear_all(self: Pin<&mut Notifications>);
+
+        #[qsignal]
+        fn arrived(self: Pin<&mut Notifications>, id: i32, app: &QString, summary: &QString, body: &QString, icon: &QString);
+    }
+
+    impl cxx_qt::Threading for SystemStatus {}
+    impl cxx_qt::Initialize for SystemStatus {}
+    impl cxx_qt::Threading for Notifications {}
+    impl cxx_qt::Initialize for Notifications {}
+}
+
+use core::pin::Pin;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::time::Duration;
+
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::QString;
+
+use crate::notifications::{self, Event, Notification, Reply};
+use crate::system::{self, Command, Status};
+
+// ---------------------------------------------------------------------------
+// SystemStatus
+
+#[derive(Default)]
+pub struct SystemStatusRust {
+    battery: i32,
+    charging: bool,
+    wifi_enabled: bool,
+    wifi_strength: i32,
+    wifi_ssid: QString,
+    wwan_enabled: bool,
+    cell_strength: i32,
+    cell_tech: QString,
+    bt_available: bool,
+    bt_enabled: bool,
+    brightness: f64,
+    volume: i32,
+    muted: bool,
+    commands: Option<Sender<Command>>,
+}
+
+impl cxx_qt::Initialize for qobject::SystemStatus {
+    fn initialize(mut self: Pin<&mut Self>) {
+        self.as_mut().apply(Status::default());
+        let (tx, rx) = mpsc::channel::<Command>();
+        self.as_mut().rust_mut().commands = Some(tx);
+        let qt = self.qt_thread();
+
+        std::thread::spawn(move || {
+            // After block_on returns, zbus's helper thread keeps the connection running.
+            let conn = zbus::block_on(zbus::Connection::system()).ok();
+            let mut last: Option<Status> = None;
+            loop {
+                let status = zbus::block_on(system::read(conn.as_ref()));
+                if last.as_ref() != Some(&status) {
+                    last = Some(status.clone());
+                    if qt.queue(move |o| o.apply(status)).is_err() {
+                        return;
+                    }
+                }
+                // Refresh every few seconds, or right after a command.
+                match rx.recv_timeout(Duration::from_secs(3)) {
+                    Ok(cmd) => zbus::block_on(system::apply(conn.as_ref(), cmd)),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            }
+        });
+    }
+}
+
+impl qobject::SystemStatus {
+    fn apply(mut self: Pin<&mut Self>, s: Status) {
+        self.as_mut().set_battery(s.battery);
+        self.as_mut().set_charging(s.charging);
+        self.as_mut().set_wifi_enabled(s.wifi_enabled);
+        self.as_mut().set_wifi_strength(s.wifi_strength);
+        self.as_mut().set_wifi_ssid(QString::from(&s.wifi_ssid));
+        self.as_mut().set_wwan_enabled(s.wwan_enabled);
+        self.as_mut().set_cell_strength(s.cell_strength);
+        self.as_mut().set_cell_tech(QString::from(&s.cell_tech));
+        self.as_mut().set_bt_available(s.bt_available);
+        self.as_mut().set_bt_enabled(s.bt_enabled);
+        self.as_mut().set_brightness(s.brightness);
+        self.as_mut().set_volume(s.volume);
+        self.as_mut().set_muted(s.muted);
+    }
+
+    fn send(&self, cmd: Command) {
+        if let Some(tx) = &self.commands {
+            let _ = tx.send(cmd);
+        }
+    }
+    fn set_wifi(&self, on: bool) {
+        self.send(Command::Wifi(on));
+    }
+    fn set_bluetooth(&self, on: bool) {
+        self.send(Command::Bluetooth(on));
+    }
+    fn set_airplane(&self, on: bool) {
+        self.send(Command::Airplane(on));
+    }
+    fn set_backlight(&self, value: f64) {
+        self.send(Command::Brightness(value));
+    }
+    fn volume_step(&self, percent: i32) {
+        self.send(Command::VolumeStep(percent));
+    }
+    fn set_volume_level(&self, value: f64) {
+        self.send(Command::Volume(value));
+    }
+    fn set_mute(&self, on: bool) {
+        self.send(Command::Mute(on));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+
+#[derive(Default)]
+pub struct NotificationsRust {
+    json: QString,
+    count: i32,
+    available: bool,
+    list: Vec<Notification>,
+    replies: Option<Sender<Reply>>,
+}
+
+impl cxx_qt::Initialize for qobject::Notifications {
+    fn initialize(mut self: Pin<&mut Self>) {
+        self.as_mut().set_json(QString::from("[]"));
+        self.as_mut().set_available(true);
+        let (tx, rx) = mpsc::channel::<Reply>();
+        self.as_mut().rust_mut().replies = Some(tx);
+
+        let qt = self.qt_thread();
+        let qt_err = self.qt_thread();
+        let sink = Box::new(move |ev: Event| {
+            let _ = qt.queue(move |o| o.on_event(ev));
+        });
+        std::thread::spawn(move || {
+            if let Err(e) = notifications::run(sink, rx) {
+                eprintln!("mosaic-shell: notification server not started: {e}");
+                let _ = qt_err.queue(|mut o| o.as_mut().set_available(false));
+            }
+        });
+    }
+}
+
+impl qobject::Notifications {
+    fn on_event(mut self: Pin<&mut Self>, ev: Event) {
+        match ev {
+            Event::Added(n) => {
+                let (id, app, summary, body, icon) = (n.id as i32, n.app.clone(), n.summary.clone(), n.body.clone(), n.icon.clone());
+                self.as_mut().rust_mut().list.insert(0, n);
+                self.as_mut().publish();
+                self.as_mut().arrived(id, &QString::from(&app), &QString::from(&summary), &QString::from(&body), &QString::from(&icon));
+            }
+            Event::Removed(id) => {
+                self.as_mut().rust_mut().list.retain(|n| n.id != id);
+                self.as_mut().publish();
+            }
+        }
+    }
+
+    fn publish(mut self: Pin<&mut Self>) {
+        let json = serde_json::to_string(&self.list).unwrap_or_else(|_| "[]".into());
+        let count = self.list.len() as i32;
+        self.as_mut().set_json(QString::from(&json));
+        self.as_mut().set_count(count);
+    }
+
+    fn reply(&self, r: Reply) {
+        if let Some(tx) = &self.replies {
+            let _ = tx.send(r);
+        }
+    }
+
+    fn dismiss(mut self: Pin<&mut Self>, id: i32) {
+        let id = id as u32;
+        self.as_mut().rust_mut().list.retain(|n| n.id != id);
+        self.as_mut().publish();
+        // 2 = dismissed by the user
+        self.reply(Reply::Closed { id, reason: 2 });
+    }
+
+    fn activate(mut self: Pin<&mut Self>, id: i32) {
+        self.reply(Reply::Activated(id as u32));
+        self.as_mut().dismiss(id);
+    }
+
+    fn clear_all(mut self: Pin<&mut Self>) {
+        let ids: Vec<u32> = self.list.iter().map(|n| n.id).collect();
+        self.as_mut().rust_mut().list.clear();
+        self.as_mut().publish();
+        for id in ids {
+            self.reply(Reply::Closed { id, reason: 2 });
+        }
+    }
+}

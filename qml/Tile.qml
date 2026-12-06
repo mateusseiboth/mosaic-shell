@@ -29,14 +29,33 @@ Item {
     width: cols * cell + (cols - 1) * gap
     height: rows * cell + (rows - 1) * gap
 
+    // Tilt: lean away from the finger, sink most when pressed at the centre.
+    property real nx: 0
+    property real ny: 0
+    readonly property real tiltMax: size === "wide" ? 5 : size === "medium" ? 8 : 11
+
     transform: [
-        // WP "tilt": press sinks the tile a little.
+        Rotation {
+            origin.x: tile.width / 2
+            origin.y: tile.height / 2
+            axis { x: 1; y: 0; z: 0 }
+            angle: area.pressed ? tile.ny * tile.tiltMax : 0
+            Behavior on angle { NumberAnimation { duration: 90 } }
+        },
+        Rotation {
+            origin.x: tile.width / 2
+            origin.y: tile.height / 2
+            axis { x: 0; y: 1; z: 0 }
+            angle: area.pressed ? -tile.nx * tile.tiltMax : 0
+            Behavior on angle { NumberAnimation { duration: 90 } }
+        },
         Scale {
             origin.x: tile.width / 2
             origin.y: tile.height / 2
-            xScale: area.pressed ? 0.96 : 1
+            readonly property real depth: 1 - Math.min(1, Math.hypot(tile.nx, tile.ny))
+            xScale: area.pressed ? 1 - 0.04 * depth : 1
             yScale: xScale
-            Behavior on xScale { NumberAnimation { duration: 70 } }
+            Behavior on xScale { NumberAnimation { duration: 90 } }
         },
         Rotation {
             origin.x: -tile.screenX
@@ -142,6 +161,10 @@ Item {
     MouseArea {
         id: area
         anchors.fill: parent
+        onPressed: (m) => {
+            tile.nx = Math.max(-1, Math.min(1, (m.x - width / 2) / (width / 2)))
+            tile.ny = Math.max(-1, Math.min(1, (m.y - height / 2) / (height / 2)))
+        }
         onClicked: tile.clicked()
     }
 }

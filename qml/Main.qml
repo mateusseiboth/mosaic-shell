@@ -12,6 +12,15 @@ WaylandCompositor {
     socketName: "mosaic-0"
 
     AppModel { id: apps }
+    SystemStatus { id: sysStatus }
+    Notifications {
+        id: notes
+        onArrived: (id, app, summary, body, icon) => {
+            if (actionCenter.isOpen) return
+            const n = JSON.parse(json).find(x => x.id === id)
+            toast.show(id, app, summary, body, (n && shell.iconFor(n.desktop_entry)) || icon)
+        }
+    }
 
     // Open windows: {shellSurface, toplevel}.
     ListModel { id: windows }
@@ -72,6 +81,18 @@ WaylandCompositor {
                     if (windows.count === 0) return
                     switcher.offset = current >= 0 ? current : windows.count - 1
                     mode = "switcher"
+                }
+
+                // Open an app by desktop id, or by a word in it ("camera", "settings").
+                function launchById(id) {
+                    let i = apps.ids.indexOf(id)
+                    if (i < 0) i = apps.ids.findIndex(x => x.toLowerCase().includes(id.toLowerCase()))
+                    if (i >= 0) launch(i, apps.names[i], apps.icons[i])
+                }
+
+                function iconFor(appId) {
+                    const i = apps.ids.indexOf(appId)
+                    return i >= 0 ? (apps.glyphs[i] || apps.icons[i]) : ""
                 }
 
                 function goHome() {
@@ -179,15 +200,42 @@ WaylandCompositor {
                             scale: card ? switcher.cardScale : 1
                             Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                            Text {
+                            // Above the card: app icon and name, close button on the right.
+                            // (Drawn at 1/cardScale so it reads at normal size.)
+                            Item {
                                 visible: surf.card
-                                y: -48
+                                y: -64
                                 width: surf.width
-                                elide: Text.ElideRight
-                                text: surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
-                                color: Theme.foreground
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 28
+                                height: 52
+                                Rectangle {
+                                    id: cardIcon
+                                    width: 52; height: 52
+                                    color: Theme.accent
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 34; height: 34
+                                        source: surf.shellSurface.toplevel ? shell.iconFor(surf.shellSurface.toplevel.appId) : ""
+                                        sourceSize: Qt.size(68, 68)
+                                    }
+                                }
+                                Text {
+                                    anchors.left: cardIcon.right
+                                    anchors.leftMargin: 14
+                                    anchors.right: closeGlyph.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    elide: Text.ElideRight
+                                    text: surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
+                                    color: Theme.foreground
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 30
+                                }
+                                Icon {
+                                    id: closeGlyph
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: "dismiss"
+                                    size: 40
+                                }
                             }
                             onShownChanged: if (shown) { enter.restart(); takeFocus() }
 
@@ -233,6 +281,15 @@ WaylandCompositor {
                         property string axis: ""
                         property int target: -1
 
+                        // The × above card i, in this item's coordinates.
+                        function closeHit(i, mx, my) {
+                            const s = switcher.cardScale
+                            const cx = width / 2 + (i - switcher.offset) * switcher.spacing
+                            const cardTop = height / 2 - height * s / 2
+                            const right = cx + width * s / 2
+                            return my < cardTop + 4 && my > cardTop - 64 * s - 16 && mx > right - 52 * s && mx < right + 12
+                        }
+
                         function cardAt(mx) {
                             const i = Math.round(switcher.offset + (mx - width / 2) / switcher.spacing)
                             return i >= 0 && i < windows.count ? i : -1
@@ -268,6 +325,11 @@ WaylandCompositor {
                                 } else {
                                     switcher.closingY = 0
                                 }
+                            } else if (target >= 0 && closeHit(target, m.x, m.y)) {
+                                switcher.closing = target
+                                switcher.closingY = height
+                                windows.get(target).toplevel.sendClose()
+                                closeTimeout.restart()
                             } else if (target >= 0) {
                                 shell.showWindow(target)
                             } else {
@@ -313,11 +375,21 @@ WaylandCompositor {
                     onTriggered: {
                         const save = n => win.contentItem.grabToImage(r => r.saveToFile(dir + "/" + n + ".png"))
                         const open = id => { const i = apps.ids.indexOf(id); if (i >= 0) shell.launch(i, apps.names[i], apps.icons[i]) }
+                        const iconFor = id => shell.iconFor(id)
                         const steps = [
                             () => { save("start"); start.turnProgress = 0.45 },
                             () => { save("turnstile"); start.turnProgress = 0; pages.currentIndex = 1 },
                             () => save("applist"),
                             () => pages.toStart(),
+                            () => actionCenter.open(),
+                            () => save("actioncenter"),
+                            () => actionCenter.expanded = true,
+                            () => save("actioncenter-expanded"),
+                            () => { actionCenter.expanded = false; actionCenter.close();
+                                     toast.show(0, "Mensagens", "Ana", "Chego em 10 minutos, me espera na entrada", iconFor("org.mosaic.Messaging")) },
+                            () => save("toast"),
+                            () => { toast.shown = false; volume.poke() },
+                            () => save("volume"),
                         ]
                         if (demo.length > 0) steps.push(
                             () => open(demo[0]),
@@ -337,14 +409,58 @@ WaylandCompositor {
                 StatusBar {
                     id: status
                     anchors { left: parent.left; right: parent.right; top: parent.top }
+                    z: 25   // stays visible over the Action Center, as on the phone
+                    status: sysStatus
+
+                    // Pull down from the status bar for the Action Center.
+                    DragHandler {
+                        target: null
+                        xAxis.enabled: false
+                        onTranslationChanged: if (active) actionCenter.progress = Math.max(0, Math.min(1, translation.y / (win.height * 0.6)))
+                        onActiveChanged: if (!active) actionCenter.settle()
+                    }
+                    TapHandler { onTapped: actionCenter.open() }
                 }
+
+                ActionCenter {
+                    id: actionCenter
+                    anchors.fill: parent
+                    anchors.bottomMargin: nav.height
+                    z: 20
+                    status: sysStatus
+                    notifications: notes
+                    iconFor: (id) => shell.iconFor(id)
+                    onOpenSettings: shell.launchById("settings")
+                    onOpenApp: (id) => shell.launchById(id)
+                    onToggleRotationLock: rotationLocked = !rotationLocked
+                }
+
+                Toast {
+                    id: toast
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    z: 30
+                    onTapped: (id) => notes.activate(id)
+                    onDismissed: (id) => notes.dismiss(id)
+                }
+
+                VolumePanel {
+                    id: volume
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    z: 31
+                    status: sysStatus
+                }
+
+                // Hardware keys reach the shell before any app.
+                Shortcut { sequence: "VolumeUp"; context: Qt.ApplicationShortcut; onActivated: volume.step(5) }
+                Shortcut { sequence: "VolumeDown"; context: Qt.ApplicationShortcut; onActivated: volume.step(-5) }
 
                 NavBar {
                     id: nav
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    onHome: shell.goHome()
+                    onHome: { actionCenter.close(); shell.goHome() }
                     onBackHeld: shell.openSwitcher()
                     onBack: {
+                        if (actionCenter.isOpen) { actionCenter.close(); return }
                         if (shell.mode === "switcher" && shell.current >= 0) shell.showWindow(shell.current)
                         else if (shell.mode !== "home") shell.goHome()
                         else if (pages.currentIndex > 0) pages.toStart()

@@ -103,6 +103,11 @@ fn strip_field_codes(exec: &str) -> String {
         .join(" ")
 }
 
+/// Icon name or path → `file://` URL (empty if not found).
+pub fn icon_url(name: &str) -> String {
+    find_icon(name, &data_dirs())
+}
+
 /// Minimal icon lookup: hicolor and a couple of common themes, largest first.
 fn find_icon(name: &str, dirs: &[PathBuf]) -> String {
     let url = |p: &Path| format!("file://{}", p.display());

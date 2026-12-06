@@ -10,6 +10,10 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 |---|---|---|
 | ![Start](docs/screenshots/start.png) | ![Turnstile](docs/screenshots/turnstile.png) | ![All apps](docs/screenshots/applist.png) |
 
+| Action Center | Expanded quick actions | Notification toast |
+|---|---|---|
+| ![Action Center](docs/screenshots/actioncenter.png) | ![Expanded](docs/screenshots/actioncenter-expanded.png) | ![Toast](docs/screenshots/toast.png) |
+
 ## Part of Mosaic
 
 | Repository | What |
@@ -25,14 +29,19 @@ Early work. It does today:
 - Start screen: small / medium / wide tiles packed in four columns, live tiles that flip, a live clock tile, the tilt-and-sink press effect.
 - Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts.
 - App list (swipe left, or the arrow under the tiles) with letter headers and the letter jump grid.
-- Navigation bar: back, Start, search. Hold back for the task switcher: cards side by side, tap to switch, swipe down to close.
+- Tiles tilt toward the finger and sink at the centre, like on the phone.
+- Navigation bar: back, Start, search. Hold back for the task switcher: cards side by side with the app's icon, name and ×; tap to switch, swipe down or × to close.
+- Status bar with live data over D-Bus: cellular bars and network type (ModemManager), Wi-Fi strength (NetworkManager), battery and charging (UPower), clock.
+- Action Center: pull down from the status bar. Quick actions that work (Wi-Fi, Bluetooth, airplane mode, mute, camera, settings), "Expandir" for the full set, brightness slider (logind), notifications grouped by app; tap to open, swipe right to dismiss, "Limpar tudo".
+- Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top.
+- Volume keys show the volume banner (PipeWire through `wpctl`).
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
-Next: Action Center, a real status bar (signal, Wi-Fi, battery over D-Bus), volume and power UI, lock screen, live tile updates over D-Bus, and the built-in apps (Settings, Phone, Messaging, Music, Camera).
+Next: lock screen and power menu ("slide down to power off"), live tile updates over D-Bus, and the built-in apps (Settings, Phone, Messaging, Music, Camera).
 
 ## Building
 
-Needs Rust, Qt 6 (Base, Declarative, Wayland Compositor) and a checkout of [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) next to this one:
+Needs Rust, Qt 6 (Base, Declarative, Wayland Compositor), and at run time UPower, NetworkManager, ModemManager, BlueZ and WirePlumber (`wpctl`) for the status data and a checkout of [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) next to this one:
 
 ```sh
 git clone https://github.com/mateusseiboth/mosaic-controls
@@ -42,6 +51,8 @@ cargo run
 ```
 
 On a desktop it opens a 432×960 window (a 1080×2400 phone at 2.5x) and acts as a nested compositor: apps launched from the tiles appear inside it. Fedora packages: `rust cargo qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland-devel`. Arch: `rust qt6-base qt6-declarative qt6-wayland`.
+
+Running nested inside a desktop session, the notification server stays off because the desktop already owns `org.freedesktop.Notifications`; run it under `dbus-run-session` to try notifications. Qt may send its log to the journal: set `QT_FORCE_STDERR_LOGGING=1` to see QML errors in the terminal.
 
 `MOSAIC_QML_PATH` overrides where `Mosaic.Controls` is loaded from (default: `../mosaic-controls/qml`, then `/usr/share/mosaic/qml`).
 
