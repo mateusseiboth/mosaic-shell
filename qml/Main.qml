@@ -57,19 +57,23 @@ WaylandCompositor {
                 "win", win.width + "x" + win.height, "dpr", win.screen ? win.screen.devicePixelRatio : "?",
                 "k", design.k.toFixed(3), "asked", shell.clientSize().width + "x" + shell.clientSize().height,
                 "got", surf.destinationSize.width + "x" + surf.destinationSize.height,
+                "geometry", xdgSurface.windowGeometry.width + "x" + xdgSurface.windowGeometry.height,
                 "buffer", surf.bufferSize.width + "x" + surf.bufferSize.height, "scale", surf.bufferScale)
             surf.destinationSizeChanged.connect(report)
             // GTK sizes its first frame from the monitor, ignoring the first
             // configure; answer any mismatch by asking again (a few times).
+            // Compare the window geometry the app declares (xdg), not the
+            // buffer: Waydroid draws a 1x1 buffer stretched to the output, and
+            // resending to it rebuilds its display and window in a loop.
             let retries = 0
             surf.destinationSizeChanged.connect(() => {
-                const want = shell.clientSize(), got = surf.destinationSize
+                const want = shell.clientSize()
+                const geo = xdgSurface.windowGeometry
+                const got = geo.width > 0 ? Qt.size(geo.width, geo.height) : surf.destinationSize
                 if (got.width > 0 && !toplevel.fullscreen && retries < 4
                         && (got.width !== want.width || got.height !== want.height)) {
                     retries++
                     toplevel.sendMaximized(want)
-                } else if (got.width === want.width && got.height === want.height) {
-                    retries = 0
                 }
             })
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
