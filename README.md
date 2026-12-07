@@ -14,9 +14,9 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 |---|---|---|
 | ![Action Center](docs/screenshots/actioncenter.png) | ![Expanded](docs/screenshots/actioncenter-expanded.png) | ![Toast](docs/screenshots/toast.png) |
 
-| Lock screen | Power off |
-|---|---|
-| ![Lock](docs/screenshots/lock.png) | ![Power off](docs/screenshots/power.png) |
+| Lock screen | Power off | Keyboard | Alarm |
+|---|---|---|---|
+| ![Lock](docs/screenshots/lock.png) | ![Power off](docs/screenshots/power.png) | ![Keyboard](docs/screenshots/keyboard.png) | ![Alarm](docs/screenshots/alarm.png) |
 
 ## Part of Mosaic
 
