@@ -51,6 +51,14 @@ WaylandCompositor {
                 if (!toplevel.maximized && !toplevel.fullscreen) toplevel.sendMaximized(fill())
             })
             toplevel.sendMaximized(shell.clientSize())
+            // Diagnostics: what the shell asked for and what the app did.
+            const surf = xdgSurface.surface
+            const report = () => console.info("mosaic-shell: geometry", toplevel.appId,
+                "win", win.width + "x" + win.height, "dpr", win.screen ? win.screen.devicePixelRatio : "?",
+                "k", design.k.toFixed(3), "asked", shell.clientSize().width + "x" + shell.clientSize().height,
+                "got", surf.destinationSize.width + "x" + surf.destinationSize.height,
+                "buffer", surf.bufferSize.width + "x" + surf.bufferSize.height, "scale", surf.bufferScale)
+            surf.destinationSizeChanged.connect(report)
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
         }
