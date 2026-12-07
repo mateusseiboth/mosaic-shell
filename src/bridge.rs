@@ -29,6 +29,11 @@ pub mod qobject {
         #[qinvokable]
         fn screenshot_requested(self: &AppModel) -> QString;
 
+        /// A Waydroid window appeared: have Android resize its freeform
+        /// tasks to the whole display (root helper, shortly after and again).
+        #[qinvokable]
+        fn fit_waydroid(self: &AppModel);
+
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
@@ -79,6 +84,20 @@ impl qobject::AppModel {
                 false
             }
         }
+    }
+
+    fn fit_waydroid(&self) {
+        const HELPER: &str = "/usr/local/libexec/mosaic-waydroid-fit";
+        if !std::path::Path::new(HELPER).exists() {
+            return;
+        }
+        std::thread::spawn(|| {
+            // The task may only exist a moment after its window does.
+            for delay in [700u64, 2500] {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                let _ = std::process::Command::new("sudo").args(["-n", HELPER]).status();
+            }
+        });
     }
 
     fn screenshot_requested(&self) -> QString {

@@ -1,0 +1,16 @@
+#!/bin/sh
+# /usr/local/libexec/mosaic-waydroid-fit — run by the shell (via sudo, see
+# dist/sudoers.d/mosaic) when a Waydroid window opens. Waydroid's
+# multi-window mode opens Android apps as small freeform windows; Mosaic
+# shows every app full screen, so resize them to the whole Android display.
+wd=/usr/bin/waydroid
+size=$($wd shell -- wm size 2>/dev/null | sed -n 's/.*: *//p' | tail -1 | tr -d '\r')
+w=${size%x*}
+h=${size#*x}
+[ -n "$w" ] && [ -n "$h" ] || exit 0
+$wd shell -- dumpsys activity activities 2>/dev/null \
+    | grep -oE 'Task\{[0-9a-f]+ #[0-9]+ type=standard[^}]*mode=freeform' \
+    | grep -oE '#[0-9]+' | tr -d '#' | sort -u \
+    | while read -r t; do
+        $wd shell -- am task resize "$t" 0 0 "$w" "$h" >/dev/null 2>&1 || true
+    done

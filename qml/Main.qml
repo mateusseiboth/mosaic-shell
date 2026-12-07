@@ -37,7 +37,11 @@ WaylandCompositor {
     XdgShell {
         onToplevelCreated: (toplevel, xdgSurface) => {
             console.info("mosaic-shell: window opened:", toplevel.appId || "(app id not set yet)")
-            toplevel.appIdChanged.connect(() => console.info("mosaic-shell: app id:", toplevel.appId))
+            toplevel.appIdChanged.connect(() => {
+                console.info("mosaic-shell: app id:", toplevel.appId)
+                // Android apps open as small freeform windows: fit them.
+                if (toplevel.appId.startsWith("waydroid.")) apps.fitWaydroid()
+            })
             // Every app stays full screen, as on the phone: a request to leave
             // the maximized state (e.g. a GTK title bar button) is answered by
             // maximizing again; minimize means "back to Start"; real fullscreen

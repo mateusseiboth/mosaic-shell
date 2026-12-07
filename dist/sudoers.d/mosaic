@@ -1,0 +1,3 @@
+# /etc/sudoers.d/mosaic — the shell may run this one root-owned script (no
+# arguments) to fit Waydroid apps to the screen.
+ALL ALL=(root) NOPASSWD: /usr/local/libexec/mosaic-waydroid-fit ""
