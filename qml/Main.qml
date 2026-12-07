@@ -272,8 +272,8 @@ WaylandCompositor {
                             // QtWayland would size the item outputScale/dpr (1.2x) bigger
                             // than the window, and it sends touches in item coordinates:
                             // keep the item exactly the window's size so both drawing
-                            // and touches are 1:1. The switcher shrinks it with a transform.
-                            sizeFollowsSurface: false
+                            // and touches are 1:1 (an explicit size beats the implicit one).
+                            // The switcher shrinks it with a transform.
                             width: surf.surface && surf.surface.destinationSize.width > 0 ? surf.surface.destinationSize.width : appArea.width
                             height: surf.surface && surf.surface.destinationSize.height > 0 ? surf.surface.destinationSize.height : appArea.height
                             property real cardFactor: card ? switcher.cardScale : 1
