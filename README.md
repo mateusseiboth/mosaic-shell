@@ -57,12 +57,13 @@ Early work. It does today:
 - Lock screen: clock, date and an icon per app with its notification count; swipe up for the PIN pad, checked with PAM (`dist/pam.d/mosaic`). A short press of the power key locks; holding it drops the "deslize para baixo para desligar" curtain (logind). Power off only acts on the device (`eglfs`) or with `MOSAIC_ALLOW_POWER=1`, so a nested test never turns the desktop off.
 - The accent colour is shared by every app and changes live (`~/.config/mosaic/theme.ini`); GTK / libadwaita apps follow it too (dark style and the nearest GNOME accent, through gsettings).
 - Alarms and calendar reminders ring even with their apps closed: the accent banner at the top, over the lock screen, with "adiar por" and "adiar" / "descartar" (reads `~/.config/mosaic/alarms.json` from Alarmes and `~/.local/share/mosaic/reminders.json` from Calendário).
+- Screen rotation for apps (iio-sensor-proxy, off with the rotation lock): the app turns upright, the status bar hides, the navigation bar stays on its edge with its icons turned, and the keyboard turns with the app, spanning the long edge with wide, short keys. Start, the app list and the task switcher stay in portrait, as on the phone; upside down is ignored.
 - Fullscreen apps (video, games) get the whole screen; swipe up from the bottom edge for the navigation bar. A playing video keeps the screen on (idle-inhibit).
 - Dialogs (file chooser, about…) closing return to their app, not to Start.
 - Wayland protocols for apps: xdg-shell, xdg-decoration, xdg-output, text-input (v2, and v3 for GTK), idle-inhibit and presentation-time when the installed QtWayland has them (wp_viewporter is not exposed to QML by QtWayland 6.11), linux-dmabuf, clipboard and drag and drop.
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
-Built-in apps live in their own repositories (table above). Next: live tile updates over D-Bus for any app, screen rotation.
+Built-in apps live in their own repositories (table above). Next: live tile updates over D-Bus for any app.
 
 ### Session
 

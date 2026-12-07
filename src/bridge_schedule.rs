@@ -4,6 +4,8 @@
 //!
 //! `Telephony` QML element: tells the shell when a call starts and stops
 //! ringing (see calls.rs).
+//!
+//! `Orientation` QML element: which way the phone is held (see orientation.rs).
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -42,6 +44,20 @@ pub mod qobject {
 
     impl cxx_qt::Threading for Telephony {}
     impl cxx_qt::Initialize for Telephony {}
+
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        /// Clockwise turn that keeps the picture upright: 0, 90 or 270.
+        #[qproperty(i32, angle)]
+        /// 90 or 270: width and height swap.
+        #[qproperty(bool, sideways)]
+        type Orientation = super::OrientationRust;
+    }
+
+    impl cxx_qt::Threading for Orientation {}
+    impl cxx_qt::Initialize for Orientation {}
 }
 
 use core::pin::Pin;
@@ -51,6 +67,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::calls::{self, CallEvent};
+use crate::orientation;
 use crate::schedule::{self, Alarm, Minute, Reminder};
 
 pub struct ScheduleRust {
@@ -155,5 +172,23 @@ fn emit(o: Pin<&mut qobject::Telephony>, event: CallEvent) {
     match event {
         CallEvent::Ringing(number) => o.ringing(&QString::from(&number)),
         CallEvent::Silent => o.silent(),
+    }
+}
+
+#[derive(Default)]
+pub struct OrientationRust {
+    angle: i32,
+    sideways: bool,
+}
+
+impl cxx_qt::Initialize for qobject::Orientation {
+    fn initialize(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        orientation::watch(Box::new(move |angle| {
+            let _ = qt.queue(move |mut o| {
+                o.as_mut().set_angle(angle);
+                o.as_mut().set_sideways(orientation::is_sideways(angle));
+            });
+        }));
     }
 }

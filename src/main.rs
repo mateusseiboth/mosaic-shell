@@ -6,6 +6,7 @@ mod calls;
 mod desktop_theme;
 mod keys;
 mod notifications;
+mod orientation;
 mod paths;
 mod polkit;
 mod power_profile;

@@ -32,6 +32,7 @@ WaylandCompositor {
         function onAccentChanged() { session.applyDesktopTheme(Theme.accent.toString()) }
     }
     PolkitAgent { id: polkitAgent }
+    Orientation { id: orientation }
     Schedule { id: schedule }
 
     // Incoming call with Telefone closed: wake up, ring, and show the app over
@@ -283,16 +284,31 @@ WaylandCompositor {
 
                 // The app area without the keyboard, in real logical units.
                 function baseClientSize() {
-                    return Qt.size(Math.round(shell.width * design.k),
-                                   Math.round((shell.height - status.height - nav.height) * design.k))
+                    return Qt.size(Math.round(appRotor.width * design.k), Math.round(appRotor.height * design.k))
                 }
                 // Size to ask apps for: the app area in real logical units.
                 function clientSize() {
                     return Qt.size(Math.round(appArea.width * design.k), Math.round(appArea.height * design.k))
                 }
-                // The whole screen in real logical units (fullscreen apps).
+                // The whole screen in real logical units (fullscreen apps), turned
+                // when the phone is held sideways.
                 function screenSize() {
-                    return Qt.size(Math.round(shell.width * design.k), Math.round(shell.height * design.k))
+                    const w = Math.round(shell.width * design.k), h = Math.round(shell.height * design.k)
+                    return sideways ? Qt.size(h, w) : Qt.size(w, h)
+                }
+
+                // Phone held sideways with an app on screen (rotation lock off):
+                // the app turns, the status bar hides, the navigation bar stays
+                // on its edge with its icons turned. Start never turns, as on WP.
+                readonly property int angle: mode === "app" && !prefs.rotationLock ? orientation.angle : 0
+                readonly property bool sideways: angle === 90 || angle === 270
+
+                // Where apps and the keyboard live: the screen minus the bars.
+                Item {
+                    id: stage
+                    anchors.fill: parent
+                    anchors.topMargin: shell.fullscreen || shell.sideways ? 0 : status.height
+                    anchors.bottomMargin: shell.fullscreen ? 0 : nav.height
                 }
 
                 // The app on screen asked for fullscreen: status and navigation
@@ -471,243 +487,259 @@ WaylandCompositor {
                     }
                 }
 
-                // ---- App windows.
+                // ---- App windows, turned upright when the phone is held sideways.
+                // The rotor has the app's own (unrotated) size, so window sizes,
+                // touches and the keyboard need no extra maths.
                 Item {
-                    id: appArea
-                    anchors.fill: parent
-                    anchors.topMargin: shell.fullscreen ? 0 : status.height
-                    anchors.bottomMargin: (shell.fullscreen ? 0 : nav.height) + keyboard.shownHeight
-                    visible: shell.mode === "app" || shell.mode === "switcher"
-                    // An app that draws bigger than asked never spills over the bars.
-                    clip: shell.mode === "app"
+                    id: appRotor
+                    x: (stage.width - width) / 2 + stage.x
+                    y: (stage.height - height) / 2 + stage.y
+                    width: shell.sideways ? stage.height : stage.width
+                    height: shell.sideways ? stage.width : stage.height
+                    rotation: shell.angle
+                    Behavior on rotation { RotationAnimation { duration: Theme.durationTurnstile; direction: RotationAnimation.Shortest; easing.type: Easing.OutCubic } }
 
-                    // Apps shrink while the keyboard is up, so the text field stays visible.
-                    onHeightChanged: {
-                        if (shell.fullscreen) return
-                        for (let i = 0; i < windows.count; i++) {
-                            const tl = windows.get(i).toplevel
-                            if (tl && !tl.fullscreen) tl.sendMaximized(shell.clientSize())
+                    Item {
+                        id: appArea
+                        anchors.fill: parent
+                        anchors.bottomMargin: keyboard.shownHeight
+                        visible: shell.mode === "app" || shell.mode === "switcher"
+                        // An app that draws bigger than asked never spills over the bars.
+                        clip: shell.mode === "app"
+
+                        // Apps shrink while the keyboard is up, so the text field stays
+                        // visible; turning sideways swaps width and height.
+                        onWidthChanged: resize()
+                        onHeightChanged: resize()
+                        function resize() {
+                            for (let i = 0; i < windows.count; i++) {
+                                const tl = windows.get(i).toplevel
+                                if (!tl) continue
+                                // A fullscreen video turned sideways gets the turned screen.
+                                if (tl.fullscreen) { tl.sendFullscreen(shell.screenSize()); continue }
+                                if (!shell.fullscreen) tl.sendMaximized(shell.clientSize())
+                            }
                         }
-                    }
 
-                    // Task switcher state. `offset` is the (fractional) index of
-                    // the card in the middle of the screen.
-                    QtObject {
-                        id: switcher
-                        readonly property bool active: shell.mode === "switcher"
-                        readonly property real cardScale: 0.6
-                        readonly property real spacing: appArea.width * cardScale + 24
-                        property real offset: 0
-                        property bool dragging: false
-                        property int closing: -1
-                        property real closingY: 0
-                        Behavior on offset { enabled: !switcher.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                        Behavior on closingY { enabled: !switcher.dragging; NumberAnimation { duration: 200 } }
-                    }
+                        // Task switcher state. `offset` is the (fractional) index of
+                        // the card in the middle of the screen.
+                        QtObject {
+                            id: switcher
+                            readonly property bool active: shell.mode === "switcher"
+                            readonly property real cardScale: 0.6
+                            readonly property real spacing: appArea.width * cardScale + 24
+                            property real offset: 0
+                            property bool dragging: false
+                            property int closing: -1
+                            property real closingY: 0
+                            Behavior on offset { enabled: !switcher.dragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on closingY { enabled: !switcher.dragging; NumberAnimation { duration: 200 } }
+                        }
 
-                    Repeater {
-                        model: windows
-                        delegate: ShellSurfaceItem {
-                            id: surf
-                            // Not "required property var shellSurface": that would
-                            // shadow ShellSurfaceItem's own property and the window
-                            // would never be shown.
-                            required property var model
-                            required property int index
-                            readonly property bool shown: index === shell.current && shell.mode === "app"
-                            readonly property bool card: switcher.active
+                        Repeater {
+                            model: windows
+                            delegate: ShellSurfaceItem {
+                                id: surf
+                                // Not "required property var shellSurface": that would
+                                // shadow ShellSurfaceItem's own property and the window
+                                // would never be shown.
+                                required property var model
+                                required property int index
+                                readonly property bool shown: index === shell.current && shell.mode === "app"
+                                readonly property bool card: switcher.active
 
-                            shellSurface: model.shellSurface
-                            autoCreatePopupItems: true
-                            visible: shown || card
+                                shellSurface: model.shellSurface
+                                autoCreatePopupItems: true
+                                visible: shown || card
 
-                            // The item is the window's size in real logical units (QtWayland
-                            // sends touches in item coordinates, so this keeps them 1:1) and
-                            // is drawn at 1/k to undo the UI's scale; the switcher shrinks
-                            // it further into a card, centred on `offset`.
-                            readonly property size realSize: surf.surface && surf.surface.destinationSize.width > 0
-                                ? surf.surface.destinationSize : shell.clientSize()
-                            width: realSize.width
-                            height: realSize.height
-                            property real cardFactor: card ? switcher.cardScale : 1
-                            Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            // An app wider than the app area (a minimum width, e.g.
-                            // LocalSend's 400 px) is scaled down to fit. Extra height is
-                            // just clipped: Waydroid declares the full output height but
-                            // draws only in the area it was given.
-                            readonly property real fit: Math.min(1,
-                                shell.clientSize().width / Math.max(1, realSize.width))
-                            readonly property real visualScale: cardFactor * fit / design.k
-                            x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
-                            y: (card ? (appArea.height - height * visualScale) / 2 : 0)
-                               + (card && index === switcher.closing ? switcher.closingY : 0)
+                                // The item is the window's size in real logical units (QtWayland
+                                // sends touches in item coordinates, so this keeps them 1:1) and
+                                // is drawn at 1/k to undo the UI's scale; the switcher shrinks
+                                // it further into a card, centred on `offset`.
+                                readonly property size realSize: surf.surface && surf.surface.destinationSize.width > 0
+                                    ? surf.surface.destinationSize : shell.clientSize()
+                                width: realSize.width
+                                height: realSize.height
+                                property real cardFactor: card ? switcher.cardScale : 1
+                                Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                // An app wider than the app area (a minimum width, e.g.
+                                // LocalSend's 400 px) is scaled down to fit. Extra height is
+                                // just clipped: Waydroid declares the full output height but
+                                // draws only in the area it was given.
+                                readonly property real fit: Math.min(1,
+                                    shell.clientSize().width / Math.max(1, realSize.width))
+                                readonly property real visualScale: cardFactor * fit / design.k
+                                x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
+                                y: (card ? (appArea.height - height * visualScale) / 2 : 0)
+                                   + (card && index === switcher.closing ? switcher.closingY : 0)
 
-                            // Above the card: app icon and name, close button on the right.
-                            // (Drawn at 1/cardScale so it reads at normal size.)
-                            Item {
-                                visible: surf.card
-                                y: -64 * design.k
-                                width: surf.width
-                                height: 52
-                                scale: design.k
-                                transformOrigin: Item.TopLeft
-                                Rectangle {
-                                    id: cardIcon
-                                    width: 52; height: 52
-                                    color: Theme.accent
-                                    Image {
-                                        anchors.centerIn: parent
-                                        width: 34; height: 34
-                                        source: surf.shellSurface && surf.shellSurface.toplevel ? shell.iconFor(surf.shellSurface.toplevel.appId) : ""
-                                        sourceSize: Qt.size(68, 68)
+                                // Above the card: app icon and name, close button on the right.
+                                // (Drawn at 1/cardScale so it reads at normal size.)
+                                Item {
+                                    visible: surf.card
+                                    y: -64 * design.k
+                                    width: surf.width
+                                    height: 52
+                                    scale: design.k
+                                    transformOrigin: Item.TopLeft
+                                    Rectangle {
+                                        id: cardIcon
+                                        width: 52; height: 52
+                                        color: Theme.accent
+                                        Image {
+                                            anchors.centerIn: parent
+                                            width: 34; height: 34
+                                            source: surf.shellSurface && surf.shellSurface.toplevel ? shell.iconFor(surf.shellSurface.toplevel.appId) : ""
+                                            sourceSize: Qt.size(68, 68)
+                                        }
+                                    }
+                                    Text {
+                                        anchors.left: cardIcon.right
+                                        anchors.leftMargin: 14
+                                        anchors.right: closeGlyph.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        elide: Text.ElideRight
+                                        text: surf.shellSurface && surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
+                                        color: Theme.foreground
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 30
+                                    }
+                                    Icon {
+                                        id: closeGlyph
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: "dismiss"
+                                        size: 40
                                     }
                                 }
-                                Text {
-                                    anchors.left: cardIcon.right
-                                    anchors.leftMargin: 14
-                                    anchors.right: closeGlyph.left
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    elide: Text.ElideRight
-                                    text: surf.shellSurface && surf.shellSurface.toplevel ? surf.shellSurface.toplevel.title : ""
-                                    color: Theme.foreground
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 30
+                                onShownChanged: if (shown) { enter.restart(); takeFocus() }
+
+                                // Turnstile in: swing in around the left edge.
+                                transform: [
+                                    Scale { origin.x: 0; origin.y: 0; xScale: surf.visualScale; yScale: surf.visualScale },
+                                    Rotation {
+                                        id: swing
+                                        origin.x: 0
+                                        origin.y: surf.height * surf.visualScale / 2
+                                        axis { x: 0; y: 1; z: 0 }
+                                    }
+                                ]
+                                NumberAnimation {
+                                    id: enter
+                                    target: swing; property: "angle"
+                                    from: -75; to: 0; duration: 300; easing.type: Easing.OutCubic
                                 }
-                                Icon {
-                                    id: closeGlyph
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    name: "dismiss"
-                                    size: 40
+
+                                onSurfaceDestroyed: {
+                                    // Update the shell first: removing the model row
+                                    // destroys this delegate (and its scope).
+                                    const i = index
+                                    const wasCurrent = i === shell.current
+                                    const next = wasCurrent ? shell.successorOf(i) : -1
+                                    if (shell.current > i) shell.current--
+                                    if (switcher.closing === i) switcher.closing = -1
+                                    if (wasCurrent && next >= 0 && shell.mode === "app") {
+                                        // Indexes after i move down by one once the row goes.
+                                        shell.current = next > i ? next - 1 : next
+                                    } else if (wasCurrent) {
+                                        shell.current = -1
+                                        if (shell.mode === "app") shell.goHome()
+                                    }
+                                    const left = windows.count - 1
+                                    if (shell.mode === "switcher") {
+                                        if (left === 0) shell.goHome()
+                                        else switcher.offset = Math.min(Math.round(switcher.offset), left - 1)
+                                    }
+                                    windows.remove(i)
                                 }
                             }
-                            onShownChanged: if (shown) { enter.restart(); takeFocus() }
+                        }
 
-                            // Turnstile in: swing in around the left edge.
-                            transform: [
-                                Scale { origin.x: 0; origin.y: 0; xScale: surf.visualScale; yScale: surf.visualScale },
-                                Rotation {
-                                    id: swing
-                                    origin.x: 0
-                                    origin.y: surf.height * surf.visualScale / 2
-                                    axis { x: 0; y: 1; z: 0 }
-                                }
-                            ]
-                            NumberAnimation {
-                                id: enter
-                                target: swing; property: "angle"
-                                from: -75; to: 0; duration: 300; easing.type: Easing.OutCubic
+                        // Switcher input: the cards are live app windows, so this sits
+                        // on top and keeps touches away from the apps.
+                        MouseArea {
+                            id: switcherInput
+                            anchors.fill: parent
+                            enabled: switcher.active
+                            property real px
+                            property real py
+                            property real startOffset
+                            property string axis: ""
+                            property int target: -1
+
+                            // The × above card i, in this item's coordinates.
+                            function closeHit(i, mx, my) {
+                                const s = switcher.cardScale
+                                const cx = width / 2 + (i - switcher.offset) * switcher.spacing
+                                const cardTop = height / 2 - height * s / 2
+                                const right = cx + width * s / 2
+                                return my < cardTop + 4 && my > cardTop - 64 * s - 16 && mx > right - 52 * s && mx < right + 12
                             }
 
-                            onSurfaceDestroyed: {
-                                // Update the shell first: removing the model row
-                                // destroys this delegate (and its scope).
-                                const i = index
-                                const wasCurrent = i === shell.current
-                                const next = wasCurrent ? shell.successorOf(i) : -1
-                                if (shell.current > i) shell.current--
-                                if (switcher.closing === i) switcher.closing = -1
-                                if (wasCurrent && next >= 0 && shell.mode === "app") {
-                                    // Indexes after i move down by one once the row goes.
-                                    shell.current = next > i ? next - 1 : next
-                                } else if (wasCurrent) {
-                                    shell.current = -1
-                                    if (shell.mode === "app") shell.goHome()
-                                }
-                                const left = windows.count - 1
-                                if (shell.mode === "switcher") {
-                                    if (left === 0) shell.goHome()
-                                    else switcher.offset = Math.min(Math.round(switcher.offset), left - 1)
-                                }
-                                windows.remove(i)
+                            function cardAt(mx) {
+                                const i = Math.round(switcher.offset + (mx - width / 2) / switcher.spacing)
+                                return i >= 0 && i < windows.count ? i : -1
                             }
-                        }
-                    }
 
-                    // Switcher input: the cards are live app windows, so this sits
-                    // on top and keeps touches away from the apps.
-                    MouseArea {
-                        id: switcherInput
-                        anchors.fill: parent
-                        enabled: switcher.active
-                        property real px
-                        property real py
-                        property real startOffset
-                        property string axis: ""
-                        property int target: -1
-
-                        // The × above card i, in this item's coordinates.
-                        function closeHit(i, mx, my) {
-                            const s = switcher.cardScale
-                            const cx = width / 2 + (i - switcher.offset) * switcher.spacing
-                            const cardTop = height / 2 - height * s / 2
-                            const right = cx + width * s / 2
-                            return my < cardTop + 4 && my > cardTop - 64 * s - 16 && mx > right - 52 * s && mx < right + 12
-                        }
-
-                        function cardAt(mx) {
-                            const i = Math.round(switcher.offset + (mx - width / 2) / switcher.spacing)
-                            return i >= 0 && i < windows.count ? i : -1
-                        }
-
-                        onPressed: (m) => {
-                            px = m.x; py = m.y; axis = ""
-                            startOffset = switcher.offset
-                            target = cardAt(m.x)
-                            switcher.dragging = true
-                        }
-                        onPositionChanged: (m) => {
-                            const dx = m.x - px, dy = m.y - py
-                            if (axis === "" && Math.hypot(dx, dy) > 12)
-                                axis = Math.abs(dx) > Math.abs(dy) ? "h" : (dy > 0 && target >= 0 ? "v" : "h")
-                            if (axis === "h") {
-                                switcher.offset = Math.max(-0.3, Math.min(windows.count - 0.7, startOffset - dx / switcher.spacing))
-                            } else if (axis === "v") {
-                                switcher.closing = target
-                                switcher.closingY = Math.max(0, dy)
+                            onPressed: (m) => {
+                                px = m.x; py = m.y; axis = ""
+                                startOffset = switcher.offset
+                                target = cardAt(m.x)
+                                switcher.dragging = true
                             }
-                        }
-                        onReleased: (m) => {
-                            switcher.dragging = false
-                            if (axis === "h") {
-                                switcher.offset = Math.max(0, Math.min(windows.count - 1, Math.round(switcher.offset)))
-                            } else if (axis === "v") {
-                                if (switcher.closingY > height * 0.18) {
-                                    // Swipe down closes the app; it vanishes when its surface goes.
+                            onPositionChanged: (m) => {
+                                const dx = m.x - px, dy = m.y - py
+                                if (axis === "" && Math.hypot(dx, dy) > 12)
+                                    axis = Math.abs(dx) > Math.abs(dy) ? "h" : (dy > 0 && target >= 0 ? "v" : "h")
+                                if (axis === "h") {
+                                    switcher.offset = Math.max(-0.3, Math.min(windows.count - 0.7, startOffset - dx / switcher.spacing))
+                                } else if (axis === "v") {
+                                    switcher.closing = target
+                                    switcher.closingY = Math.max(0, dy)
+                                }
+                            }
+                            onReleased: (m) => {
+                                switcher.dragging = false
+                                if (axis === "h") {
+                                    switcher.offset = Math.max(0, Math.min(windows.count - 1, Math.round(switcher.offset)))
+                                } else if (axis === "v") {
+                                    if (switcher.closingY > height * 0.18) {
+                                        // Swipe down closes the app; it vanishes when its surface goes.
+                                        switcher.closingY = height
+                                        windows.get(target).toplevel.sendClose()
+                                        closeTimeout.restart()
+                                    } else {
+                                        switcher.closingY = 0
+                                    }
+                                } else if (target >= 0 && closeHit(target, m.x, m.y)) {
+                                    switcher.closing = target
                                     switcher.closingY = height
                                     windows.get(target).toplevel.sendClose()
                                     closeTimeout.restart()
+                                } else if (target >= 0) {
+                                    shell.showWindow(target)
                                 } else {
-                                    switcher.closingY = 0
+                                    shell.current >= 0 ? shell.showWindow(shell.current) : shell.goHome()
                                 }
-                            } else if (target >= 0 && closeHit(target, m.x, m.y)) {
-                                switcher.closing = target
-                                switcher.closingY = height
-                                windows.get(target).toplevel.sendClose()
-                                closeTimeout.restart()
-                            } else if (target >= 0) {
-                                shell.showWindow(target)
-                            } else {
-                                shell.current >= 0 ? shell.showWindow(shell.current) : shell.goHome()
+                            }
+                            // An app that ignores the close request slides back up.
+                            Timer {
+                                id: closeTimeout
+                                interval: 2000
+                                onTriggered: { switcher.closingY = 0; switcher.closing = -1 }
                             }
                         }
-                        // An app that ignores the close request slides back up.
-                        Timer {
-                            id: closeTimeout
-                            interval: 2000
-                            onTriggered: { switcher.closingY = 0; switcher.closing = -1 }
-                        }
-                    }
 
-                    Text {
-                        visible: switcher.active
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 24
-                        text: "deslize para baixo para fechar"
-                        color: Theme.subtle
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSmall
+                        Text {
+                            visible: switcher.active
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 24
+                            text: "deslize para baixo para fechar"
+                            color: Theme.subtle
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSmall
+                        }
                     }
                 }
 
@@ -825,7 +857,7 @@ WaylandCompositor {
                 StatusBar {
                     id: status
                     anchors { left: parent.left; right: parent.right; top: parent.top }
-                    visible: !shell.fullscreen
+                    visible: !shell.fullscreen && !shell.sideways
                     z: 25   // stays visible over the Action Center, as on the phone
                     status: sysStatus
                     background: Qt.tint(Theme.background, Qt.rgba(0.122, 0.122, 0.122, actionCenter.progress))
@@ -886,13 +918,30 @@ WaylandCompositor {
                 Timer { id: doubleTap; interval: 350 }
 
                 // The on-screen keyboard, just above the navigation bar.
-                InputPanel {
-                    id: keyboard
+                // The keyboard turns with the app: same geometry as appRotor, but
+                // above everything else. Sideways it spans the long edge with
+                // wide, short keys (about half the height), as on the phone.
+                Item {
+                    id: kbRotor
                     z: 90
-                    width: parent.width
-                    readonly property real shownHeight: active ? height : 0
-                    y: active ? parent.height - (shell.fullscreen ? 0 : nav.height) - height : parent.height
-                    Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
+                    x: appRotor.x
+                    y: appRotor.y
+                    width: appRotor.width
+                    height: appRotor.height
+                    rotation: appRotor.rotation
+
+                    InputPanel {
+                        id: keyboard
+                        width: parent.width
+                        readonly property real shownHeight: active ? height : 0
+                        y: active ? parent.height - height : parent.height
+                        Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
+                    }
+                }
+                Binding {
+                    target: Theme
+                    property: "keyboardAspect"
+                    value: shell.sideways ? kbRotor.width / (kbRotor.height * 0.5) : 3250 / 2310
                 }
 
                 LockScreen {
@@ -1119,6 +1168,7 @@ WaylandCompositor {
 
                 NavBar {
                     id: nav
+                    iconRotation: shell.angle
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     anchors.bottomMargin: shell.fullscreen && !navPeek.running ? -height : 0
                     Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }

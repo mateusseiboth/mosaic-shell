@@ -27,6 +27,8 @@ KeyboardStyle {
     readonly property real keyContentMargin: Math.round(64 * scaleHint)
     readonly property real keyIconScale: scaleHint * 1.27
     readonly property string resourcePrefix: Qt.resolvedUrl("./")
+    // Sideways the keys are shorter: labels grow back towards their portrait size.
+    readonly property real labelBoost: keyboardDesignWidth / keyboardDesignHeight > 2 ? 1.35 : 1
 
     readonly property string inputLocale: InputContext.locale
     property color primaryColor: "#212021"
@@ -75,7 +77,9 @@ KeyboardStyle {
         }
     }
 
-    keyboardDesignWidth: 3250
+    // Portrait: the reference grid. Landscape: same height units, wider (the
+    // shell sets Theme.keyboardAspect), so sizes stay tied to the key height.
+    keyboardDesignWidth: 2310 * Theme.keyboardAspect
     keyboardDesignHeight: 2310
     // Board edge to the first key: 4 px at the sides, 7 at the top, 5 at the
     // bottom, minus the key's own background margin.
@@ -128,7 +132,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: (control.displayText.length > 1 ? 125 : 160) * scaleHint
+                    pixelSize: (control.displayText.length > 1 ? 125 : 160) * scaleHint * labelBoost
                     capitalization: control.uppercased ? Font.AllUppercase : Font.MixedCase
                 }
             }
@@ -235,7 +239,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 125 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                 }
             }
         }
@@ -312,7 +316,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 125 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                     capitalization: Font.MixedCase
                 }
                 anchors.fill: parent
@@ -485,7 +489,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 125 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                 }
             }
         }
@@ -528,7 +532,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 125 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                     capitalization: Font.MixedCase
                 }
             }
@@ -580,7 +584,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 125 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                     capitalization: Font.MixedCase
                 }
             }

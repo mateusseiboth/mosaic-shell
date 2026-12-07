@@ -9,7 +9,11 @@ const BALANCED_PROFILE: &str = "balanced";
 
 /// Where the daemon answers: the current name and the older one.
 const SERVICES: [(&str, &str, &str); 2] = [
-    ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"),
+    (
+        "org.freedesktop.UPower.PowerProfiles",
+        "/org/freedesktop/UPower/PowerProfiles",
+        "org.freedesktop.UPower.PowerProfiles",
+    ),
     ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles"),
 ];
 
@@ -23,8 +27,11 @@ pub fn profile_for(saver: bool) -> &'static str {
 
 async fn find_proxy(c: &Connection) -> Option<Proxy<'static>> {
     for (dest, path, iface) in SERVICES {
-        let built =
-            Builder::<Proxy>::new(c).destination(dest).path(path).interface(iface).cache_properties(CacheProperties::No);
+        let built = Builder::<Proxy>::new(c)
+            .destination(dest)
+            .path(path)
+            .interface(iface)
+            .cache_properties(CacheProperties::No);
         let Ok(p) = built.build().await else { continue };
         if p.get_property::<String>("ActiveProfile").await.is_ok() {
             return Some(p);

@@ -7,6 +7,9 @@ Rectangle {
     color: "#000000"
     height: 48
 
+    // Sideways apps: the icons turn with them (the bar stays on its edge).
+    property real iconRotation: 0
+
     signal back()
     signal backHeld()
     signal home()
@@ -26,7 +29,13 @@ Rectangle {
             opacity: ma.pressed ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
         }
-        Item { id: holder; anchors.centerIn: parent; width: 22; height: 22 }
+        Item {
+            id: holder
+            anchors.centerIn: parent
+            width: 22; height: 22
+            rotation: bar.iconRotation
+            Behavior on rotation { RotationAnimation { duration: Theme.durationTurnstile; direction: RotationAnimation.Shortest } }
+        }
         MouseArea {
             id: ma
             anchors.fill: parent
