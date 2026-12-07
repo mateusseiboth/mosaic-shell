@@ -25,6 +25,19 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 | **mosaic-shell** | Start, app list, window management, status bar, navigation |
 | [mosaic-greeter](https://github.com/mateusseiboth/mosaic-greeter) | Login screen for greetd that lets you pick the session (Mosaic, Phosh, Plasma Mobile…) |
 | [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) | Shared QML controls: Pivot, AppBar, tilt, toggles, theme, icons |
+| [mosaic-settings](https://github.com/mateusseiboth/mosaic-settings) | Configurações: every Windows 10 Mobile settings category |
+| [mosaic-phone](https://github.com/mateusseiboth/mosaic-phone) | Telefone: history, keypad, incoming and in-call screens |
+| [mosaic-messaging](https://github.com/mateusseiboth/mosaic-messaging) | Mensagens: SMS conversations |
+| [mosaic-people](https://github.com/mateusseiboth/mosaic-people) | Pessoas: contacts, contact card, vCard |
+| [mosaic-calendar](https://github.com/mateusseiboth/mosaic-calendar) | Calendário: day, week, month and year, reminders |
+| [mosaic-alarms](https://github.com/mateusseiboth/mosaic-alarms) | Alarmes |
+| [mosaic-calculator](https://github.com/mateusseiboth/mosaic-calculator) | Calculadora |
+| [mosaic-weather](https://github.com/mateusseiboth/mosaic-weather) | Clima: now, daily and hourly forecast |
+| [mosaic-files](https://github.com/mateusseiboth/mosaic-files) | Arquivos: phone and SD card |
+| [mosaic-camera](https://github.com/mateusseiboth/mosaic-camera) | Câmera |
+| [mosaic-photos](https://github.com/mateusseiboth/mosaic-photos) | Fotos |
+| [mosaic-music](https://github.com/mateusseiboth/mosaic-music) | Música |
+| [mosaic-video](https://github.com/mateusseiboth/mosaic-video) | Vídeos |
 
 ## Status
 
@@ -49,7 +62,7 @@ Early work. It does today:
 - Wayland protocols for apps: xdg-shell, xdg-decoration, xdg-output, text-input (v2, and v3 for GTK), idle-inhibit and presentation-time when the installed QtWayland has them (wp_viewporter is not exposed to QML by QtWayland 6.11), linux-dmabuf, clipboard and drag and drop.
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
-Next: the built-in apps (Settings, Messaging, Phone, Music, Camera), then live tile updates over D-Bus.
+Built-in apps live in their own repositories (table above). Next: live tile updates over D-Bus for any app, screen rotation.
 
 ### Session
 
