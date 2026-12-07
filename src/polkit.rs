@@ -101,9 +101,42 @@ impl Handle {
     }
 }
 
-/// polkit-agent-helper-1 USER: write the cookie, answer the PAM prompts,
-/// read SUCCESS/FAILURE. The helper reports to polkitd by itself.
+/// The PAM conversation with the helper: answer password prompts, then
+/// SUCCESS or FAILURE. The helper reports to polkitd by itself.
+fn converse(input: impl std::io::BufRead, mut output: impl Write, password: &str) -> bool {
+    for line in input.lines().map_while(Result::ok) {
+        if line.starts_with("PAM_PROMPT_ECHO_OFF") || line.starts_with("PAM_PROMPT_ECHO_ON") {
+            let _ = writeln!(output, "{password}");
+        } else if line.starts_with("SUCCESS") {
+            return true;
+        } else if line.starts_with("FAILURE") {
+            return false;
+        }
+    }
+    false
+}
+
+/// polkit ≥ 125 runs the helper from a systemd socket (no setuid binary):
+/// connect, send the user name and the cookie, then converse as usual.
+const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
+
 fn run_helper(user: &str, cookie: &str, password: &str) -> bool {
+    if std::path::Path::new(HELPER_SOCKET).exists() {
+        match std::os::unix::net::UnixStream::connect(HELPER_SOCKET) {
+            Ok(stream) => {
+                let Ok(mut out) = stream.try_clone() else { return false };
+                let _ = writeln!(out, "{user}");
+                let _ = writeln!(out, "{cookie}");
+                return converse(BufReader::new(stream), out, password);
+            }
+            Err(e) => eprintln!("mosaic-shell: {HELPER_SOCKET}: {e}; trying the setuid helper"),
+        }
+    }
+    run_setuid_helper(user, cookie, password)
+}
+
+/// Older polkit: polkit-agent-helper-1 USER (setuid); cookie on stdin.
+fn run_setuid_helper(user: &str, cookie: &str, password: &str) -> bool {
     let Ok(mut child) = Command::new(HELPER).arg(user).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     else {
         eprintln!("mosaic-shell: can't run {HELPER}");
@@ -111,17 +144,7 @@ fn run_helper(user: &str, cookie: &str, password: &str) -> bool {
     };
     let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { return false };
     let _ = writeln!(stdin, "{cookie}");
-    let mut ok = false;
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        if line.starts_with("PAM_PROMPT_ECHO_OFF") || line.starts_with("PAM_PROMPT_ECHO_ON") {
-            let _ = writeln!(stdin, "{password}");
-        } else if line.starts_with("SUCCESS") {
-            ok = true;
-            break;
-        } else if line.starts_with("FAILURE") {
-            break;
-        }
-    }
+    let ok = converse(BufReader::new(stdout), &mut stdin, password);
     drop(stdin);
     let _ = child.wait();
     ok
