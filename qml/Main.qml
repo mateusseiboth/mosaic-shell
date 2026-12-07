@@ -31,6 +31,18 @@ WaylandCompositor {
         onToplevelCreated: (toplevel, xdgSurface) => {
             console.info("mosaic-shell: window opened:", toplevel.appId || "(app id not set yet)")
             toplevel.appIdChanged.connect(() => console.info("mosaic-shell: app id:", toplevel.appId))
+            // Every app stays full screen, as on the phone: a request to leave
+            // the maximized state (e.g. a GTK title bar button) is answered by
+            // maximizing again; minimize means "back to Start"; real fullscreen
+            // (video) is allowed and returns to maximized afterwards.
+            const fill = () => Qt.size(appArea.width, appArea.height)
+            toplevel.unsetMaximized.connect(() => toplevel.sendMaximized(fill()))
+            toplevel.unsetFullscreen.connect(() => toplevel.sendMaximized(fill()))
+            toplevel.setFullscreen.connect(() => toplevel.sendFullscreen(fill()))
+            toplevel.setMinimized.connect(() => shell.goHome())
+            toplevel.maximizedChanged.connect(() => {
+                if (!toplevel.maximized && !toplevel.fullscreen) toplevel.sendMaximized(fill())
+            })
             toplevel.sendMaximized(Qt.size(appArea.width, appArea.height))
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
@@ -191,6 +203,8 @@ WaylandCompositor {
                     anchors.topMargin: status.height
                     anchors.bottomMargin: nav.height + keyboard.shownHeight
                     visible: shell.mode === "app" || shell.mode === "switcher"
+                    // An app that draws bigger than asked never spills over the bars.
+                    clip: shell.mode === "app"
 
                     // Apps shrink while the keyboard is up, so the text field stays visible.
                     onHeightChanged: {
