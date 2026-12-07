@@ -104,45 +104,45 @@ Item {
     Column {
         id: top
         y: 26
-            width: root.width
-            spacing: 4
-            Item { width: 1; height: Theme.margin }
-            TextBox {
-                id: searchBox
-                x: Theme.margin
-                width: parent.width - Theme.margin * 2
-                placeholder: "Pesquisar"
-                onTextChanged: search.text = text
-            }
-            Item { width: 1; height: Theme.margin }
+        width: root.width
+        spacing: 4
+        Item { width: 1; height: Theme.margin }
+        TextBox {
+            id: searchBox
+            x: Theme.margin
+            width: parent.width - Theme.margin * 2
+            placeholder: "Pesquisar"
+            onTextChanged: search.text = text
+        }
+        Item { width: 1; height: Theme.margin }
 
-            // Newly installed apps, only when not searching.
-            Text {
-                visible: recentRepeater.count > 0 && search.text.length === 0
-                x: Theme.margin
-                height: 34
-                verticalAlignment: Text.AlignVCenter
-                text: "Adicionados recentemente"
-                color: Theme.foreground
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontNormal
-                font.weight: Font.DemiBold
+        // Newly installed apps, only when not searching.
+        Text {
+            visible: recentRepeater.count > 0 && search.text.length === 0
+            x: Theme.margin
+            height: 34
+            verticalAlignment: Text.AlignVCenter
+            text: "Adicionados recentemente"
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontNormal
+            font.weight: Font.DemiBold
+        }
+        Repeater {
+            id: recentRepeater
+            model: search.text.length === 0 && root.apps ? root.apps.recent : []
+            delegate: AppRow {
+                required property string modelData
+                readonly property int idx: root.apps.ids.indexOf(modelData)
+                width: root.width
+                visible: idx >= 0
+                name: idx >= 0 ? root.apps.names[idx] : ""
+                icon: idx >= 0 ? (root.apps.icons[idx] || "") : ""
+                glyph: idx >= 0 ? (root.apps.glyphs[idx] || "") : ""
+                appIndex: idx
             }
-            Repeater {
-                id: recentRepeater
-                model: search.text.length === 0 && root.apps ? root.apps.recent : []
-                delegate: AppRow {
-                    required property string modelData
-                    readonly property int idx: root.apps.ids.indexOf(modelData)
-                    width: root.width
-                    visible: idx >= 0
-                    name: idx >= 0 ? root.apps.names[idx] : ""
-                    icon: idx >= 0 ? (root.apps.icons[idx] || "") : ""
-                    glyph: idx >= 0 ? (root.apps.glyphs[idx] || "") : ""
-                    appIndex: idx
-                }
-            }
-            Item { width: 1; height: recentRepeater.count > 0 && search.text.length === 0 ? Theme.margin : 0 }
+        }
+        Item { width: 1; height: recentRepeater.count > 0 && search.text.length === 0 ? Theme.margin : 0 }
         }
 
     ListView {
