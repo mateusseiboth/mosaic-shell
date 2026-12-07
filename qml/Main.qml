@@ -140,6 +140,16 @@ WaylandCompositor {
                     return i >= 0 ? (apps.glyphs[i] || apps.icons[i]) : ""
                 }
 
+                // Back inside an app, as on the phone: the app gets the Back key
+                // (XF86Back) and goes back a page; Mosaic apps quit from their
+                // first page. If the app is gone afterwards, the shell goes home.
+                function sendBack() {
+                    const seat = comp.defaultSeat
+                    if (!seat) { goHome(); return }
+                    seat.sendKeyEvent(Qt.Key_Back, true)
+                    seat.sendKeyEvent(Qt.Key_Back, false)
+                }
+
                 function goHome() {
                     // Apps may have been installed or removed meanwhile.
                     apps.refresh()
@@ -622,10 +632,10 @@ WaylandCompositor {
                         if (Qt.inputMethod.visible) { Qt.inputMethod.hide(); return }
                         if (search.open) { search.hide(); return }
                         if (shell.mode === "switcher" && shell.current >= 0) shell.showWindow(shell.current)
+                        else if (shell.mode === "app") shell.sendBack()
                         else if (shell.mode !== "home") shell.goHome()
                         else if (pages.currentIndex > 0) pages.toStart()
                     }
-                    // TODO: search.
                 }
             }
         }
