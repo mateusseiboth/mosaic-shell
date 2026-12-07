@@ -4,8 +4,9 @@
 export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 export QT_QPA_EGLFS_ALWAYSSET_MODE=1
-# 1080x2400 panel -> 432x960 logical.
-export QT_SCALE_FACTOR="${MOSAIC_SCALE:-2.5}"
+# Integer scale, the same the apps use (1080x2400 -> 360x800 logical); the
+# shell lays its UI out for 432 units and scales it to fit.
+export QT_SCALE_FACTOR="${MOSAIC_SCALE:-3}"
 # Apps hand their GPU buffers over as dma-bufs (current Mesa has no
 # EGL_WL_bind_wayland_display any more).
 export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=linux-dmabuf-v1

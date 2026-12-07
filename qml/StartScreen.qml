@@ -36,8 +36,6 @@ Flickable {
         for (const w of wanted)
             for (let i = 0; i < ids.length; i++)
                 if (ids[i].toLowerCase().includes(w) && !order.includes(i)) order.push(i)
-        for (let i = 0; i < ids.length && order.length < 14; i++)
-            if (!order.includes(i)) order.push(i)
         order = order.slice(0, 14)
 
         // Roughly the stock phone layout: medium/small mix with a wide tile now and then.

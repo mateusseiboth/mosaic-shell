@@ -42,7 +42,7 @@ WaylandCompositor {
             // the maximized state (e.g. a GTK title bar button) is answered by
             // maximizing again; minimize means "back to Start"; real fullscreen
             // (video) is allowed and returns to maximized afterwards.
-            const fill = () => Qt.size(appArea.width, appArea.height)
+            const fill = () => shell.clientSize()
             toplevel.unsetMaximized.connect(() => toplevel.sendMaximized(fill()))
             toplevel.unsetFullscreen.connect(() => toplevel.sendMaximized(fill()))
             toplevel.setFullscreen.connect(() => toplevel.sendFullscreen(fill()))
@@ -50,7 +50,7 @@ WaylandCompositor {
             toplevel.maximizedChanged.connect(() => {
                 if (!toplevel.maximized && !toplevel.fullscreen) toplevel.sendMaximized(fill())
             })
-            toplevel.sendMaximized(Qt.size(appArea.width, appArea.height))
+            toplevel.sendMaximized(shell.clientSize())
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
         }
@@ -74,9 +74,9 @@ WaylandCompositor {
 
     WaylandOutput {
         sizeFollowsWindow: true
-        // Clients draw at the screen's density (3 on a 1080x2400 phone at
-        // 2.5x), and the compositor scales their buffers down: sharp text.
-        scaleFactor: shell.outputScale
+        // Same integer scale as the window (3 on the phone), so QtWayland, the
+        // apps and their popups all agree on the screen's logical size.
+        scaleFactor: Math.max(1, Math.round(win.screen ? win.screen.devicePixelRatio : 1))
         window: Window {
             id: win
             // lisa: 1080x2400 at scale 2.5 = 432x960 logical.
@@ -87,13 +87,25 @@ WaylandCompositor {
             color: Theme.background
             title: "mosaic-shell"
 
+            // The shell's UI is laid out for a 432-unit-wide screen (a 1080 px
+            // phone at 2.5x) and scaled as a whole to the real logical width
+            // (360 at the phone's 3x). App windows live in real logical units.
+            Item {
+                id: design
+                readonly property real k: win.width / 432
+                width: 432
+                height: win.height / k
+                scale: k
+                transformOrigin: Item.TopLeft
+
             Item {
                 id: shell
                 anchors.fill: parent
 
-                // Apps draw at an integer scale: 3 at 2.5x (sharp, scaled down).
-                readonly property real dpr: win.screen ? win.screen.devicePixelRatio : 1
-                readonly property int outputScale: Math.max(1, Math.ceil(dpr))
+                // Size to ask apps for: the app area in real logical units.
+                function clientSize() {
+                    return Qt.size(Math.round(appArea.width * design.k), Math.round(appArea.height * design.k))
+                }
 
                 // "home" (Start/app list), "launching" (splash), "app", "switcher".
                 property string mode: "home"
@@ -233,7 +245,7 @@ WaylandCompositor {
                     onHeightChanged: {
                         for (let i = 0; i < windows.count; i++) {
                             const tl = windows.get(i).toplevel
-                            if (tl) tl.sendMaximized(Qt.size(width, height))
+                            if (tl) tl.sendMaximized(shell.clientSize())
                         }
                     }
 
@@ -268,17 +280,17 @@ WaylandCompositor {
                             autoCreatePopupItems: true
                             visible: shown || card
 
-                            // As a switcher card: shrunk, side by side, centred on `offset`.
-                            // QtWayland would size the item outputScale/dpr (1.2x) bigger
-                            // than the window, and it sends touches in item coordinates:
-                            // keep the item exactly the window's size so both drawing
-                            // and touches are 1:1 (an explicit size beats the implicit one).
-                            // The switcher shrinks it with a transform.
-                            width: surf.surface && surf.surface.destinationSize.width > 0 ? surf.surface.destinationSize.width : appArea.width
-                            height: surf.surface && surf.surface.destinationSize.height > 0 ? surf.surface.destinationSize.height : appArea.height
+                            // The item is the window's size in real logical units (QtWayland
+                            // sends touches in item coordinates, so this keeps them 1:1) and
+                            // is drawn at 1/k to undo the UI's scale; the switcher shrinks
+                            // it further into a card, centred on `offset`.
+                            readonly property size realSize: surf.surface && surf.surface.destinationSize.width > 0
+                                ? surf.surface.destinationSize : shell.clientSize()
+                            width: realSize.width
+                            height: realSize.height
                             property real cardFactor: card ? switcher.cardScale : 1
                             Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            readonly property real visualScale: cardFactor
+                            readonly property real visualScale: cardFactor / design.k
                             x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
                             y: (card ? (appArea.height - height * visualScale) / 2 : 0)
                                + (card && index === switcher.closing ? switcher.closingY : 0)
@@ -287,9 +299,11 @@ WaylandCompositor {
                             // (Drawn at 1/cardScale so it reads at normal size.)
                             Item {
                                 visible: surf.card
-                                y: -64
+                                y: -64 * design.k
                                 width: surf.width
                                 height: 52
+                                scale: design.k
+                                transformOrigin: Item.TopLeft
                                 Rectangle {
                                     id: cardIcon
                                     width: 52; height: 52
@@ -339,18 +353,22 @@ WaylandCompositor {
                             }
 
                             onSurfaceDestroyed: {
-                                const wasCurrent = index === shell.current
-                                windows.remove(index)
-                                if (shell.current > index) shell.current--
-                                if (switcher.closing === index) switcher.closing = -1
+                                // Update the shell first: removing the model row
+                                // destroys this delegate (and its scope).
+                                const i = index
+                                const wasCurrent = i === shell.current
+                                if (shell.current > i) shell.current--
+                                if (switcher.closing === i) switcher.closing = -1
                                 if (wasCurrent) {
                                     shell.current = -1
                                     if (shell.mode === "app") shell.goHome()
                                 }
+                                const left = windows.count - 1
                                 if (shell.mode === "switcher") {
-                                    if (windows.count === 0) shell.goHome()
-                                    else switcher.offset = Math.min(Math.round(switcher.offset), windows.count - 1)
+                                    if (left === 0) shell.goHome()
+                                    else switcher.offset = Math.min(Math.round(switcher.offset), left - 1)
                                 }
+                                windows.remove(i)
                             }
                         }
                     }
@@ -522,7 +540,7 @@ WaylandCompositor {
                     DragHandler {
                         target: null
                         xAxis.enabled: false
-                        onTranslationChanged: if (active) actionCenter.progress = Math.max(0, Math.min(1, translation.y / (win.height * 0.6)))
+                        onTranslationChanged: if (active) actionCenter.progress = Math.max(0, Math.min(1, translation.y / (shell.height * 0.6)))
                         onActiveChanged: if (!active) actionCenter.settle()
                     }
                     TapHandler { onTapped: actionCenter.open() }
@@ -687,6 +705,7 @@ WaylandCompositor {
                         else if (pages.currentIndex > 0) pages.toStart()
                     }
                 }
+            }
             }
         }
     }

@@ -79,6 +79,8 @@ fn parse(path: &Path, id: String, lang: &str, short: &str, dirs: &[PathBuf]) -> 
             "Exec" => exec = Some(v.to_string()),
             "Icon" => icon = Some(v.to_string()),
             "NoDisplay" | "Hidden" | "Terminal" if v == "true" => return None,
+            "OnlyShowIn" if !v.split(';').any(|d| d == "Mosaic") => return None,
+            "NotShowIn" if v.split(';').any(|d| d == "Mosaic") => return None,
             _ if k == format!("Name[{lang}]") => name_lang = Some(v.to_string()),
             _ if k == format!("Name[{short}]") => name_short = Some(v.to_string()),
             _ => {}
