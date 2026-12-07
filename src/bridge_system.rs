@@ -42,6 +42,9 @@ pub mod qobject {
         fn set_volume_level(self: &SystemStatus, value: f64);
         #[qinvokable]
         fn set_mute(self: &SystemStatus, on: bool);
+        /// Screen on/off: backlight to 0 and back to where it was.
+        #[qinvokable]
+        fn set_screen(self: &SystemStatus, on: bool);
 
         #[qobject]
         #[qml_element]
@@ -101,6 +104,9 @@ pub mod qobject {
         fn volume_up(self: Pin<&mut HardwareKeys>);
         #[qsignal]
         fn volume_down(self: Pin<&mut HardwareKeys>);
+        /// Some input happened (touch…): keep the screen on.
+        #[qsignal]
+        fn activity(self: Pin<&mut HardwareKeys>);
     }
 
     impl cxx_qt::Threading for HardwareKeys {}
@@ -215,6 +221,9 @@ impl qobject::SystemStatus {
     }
     fn set_mute(&self, on: bool) {
         self.send(Command::Mute(on));
+    }
+    fn set_screen(&self, on: bool) {
+        self.send(Command::Screen(on));
     }
 }
 
@@ -354,13 +363,14 @@ pub struct HardwareKeysRust {
 
 impl cxx_qt::Initialize for qobject::HardwareKeys {
     fn initialize(self: Pin<&mut Self>) {
-        use crate::keys::{KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
+        use crate::keys::{ACTIVITY, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
         let qt = self.qt_thread();
         let opened = crate::keys::watch(Box::new(move |code, down| {
             let _ = qt.queue(move |mut o| match (code, down) {
                 (KEY_POWER, d) => o.as_mut().power(d),
                 (KEY_VOLUMEUP, true) => o.as_mut().volume_up(),
                 (KEY_VOLUMEDOWN, true) => o.as_mut().volume_down(),
+                (ACTIVITY, _) => o.as_mut().activity(),
                 _ => {}
             });
         }));

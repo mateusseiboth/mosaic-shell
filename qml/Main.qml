@@ -91,14 +91,9 @@ WaylandCompositor {
                 id: shell
                 anchors.fill: parent
 
-                // Apps draw at an integer scale (3 at 2.5x), and QtWayland sizes
-                // their items for that scale: an app window comes out
-                // outputScale/devicePixelRatio (1.2x) too big. Window items are
-                // scaled back by surfaceScale; being an item transform, touches
-                // map correctly too.
+                // Apps draw at an integer scale: 3 at 2.5x (sharp, scaled down).
                 readonly property real dpr: win.screen ? win.screen.devicePixelRatio : 1
                 readonly property int outputScale: Math.max(1, Math.ceil(dpr))
-                readonly property real surfaceScale: dpr / outputScale
 
                 // "home" (Start/app list), "launching" (splash), "app", "switcher".
                 property string mode: "home"
@@ -274,11 +269,16 @@ WaylandCompositor {
                             visible: shown || card
 
                             // As a switcher card: shrunk, side by side, centred on `offset`.
-                            // Visual scale: the fix-up for the app's integer scale, times
-                            // the card size in the switcher. Origin top-left; x/y centre it.
+                            // QtWayland would size the item outputScale/dpr (1.2x) bigger
+                            // than the window, and it sends touches in item coordinates:
+                            // keep the item exactly the window's size so both drawing
+                            // and touches are 1:1. The switcher shrinks it with a transform.
+                            sizeFollowsSurface: false
+                            width: surf.surface && surf.surface.destinationSize.width > 0 ? surf.surface.destinationSize.width : appArea.width
+                            height: surf.surface && surf.surface.destinationSize.height > 0 ? surf.surface.destinationSize.height : appArea.height
                             property real cardFactor: card ? switcher.cardScale : 1
                             Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            readonly property real visualScale: shell.surfaceScale * cardFactor
+                            readonly property real visualScale: cardFactor
                             x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
                             y: (card ? (appArea.height - height * visualScale) / 2 : 0)
                                + (card && index === switcher.closing ? switcher.closingY : 0)
@@ -600,15 +600,49 @@ WaylandCompositor {
                 HardwareKeys {
                     id: hwKeys
                     onPower: (down) => {
-                        if (down) powerHold.restart()
-                        else if (powerHold.running) {
+                        if (down) {
+                            if (screen.off) { screen.wake(); return }
+                            powerHold.restart()
+                        } else if (powerHold.running) {
                             powerHold.stop()
-                            if (!curtain.shown) lockScreen.lockNow()
+                            // Short press: lock and turn the screen off, like the phone.
+                            if (!curtain.shown) screen.sleep()
                         }
                     }
+                    onActivity: if (!screen.off) idle.restart()
                     onVolumeUp: volume.step(5)
                     onVolumeDown: volume.step(-5)
                 }
+                // Screen off = backlight at 0 and a black layer that swallows
+                // touches. Turns off after a minute without input.
+                QtObject {
+                    id: screen
+                    property bool off: false
+                    function sleep() {
+                        lockScreen.lockNow()
+                        off = true
+                        sysStatus.setScreen(false)
+                    }
+                    function wake() {
+                        off = false
+                        sysStatus.setScreen(true)
+                        idle.restart()
+                    }
+                }
+                Timer {
+                    id: idle
+                    interval: 60000
+                    running: !screen.off && hwKeys.available
+                    onTriggered: if (!curtain.shown) screen.sleep()
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    z: 300
+                    color: "black"
+                    visible: screen.off
+                    MouseArea { anchors.fill: parent }
+                }
+
                 Timer {
                     id: powerHold
                     interval: 900

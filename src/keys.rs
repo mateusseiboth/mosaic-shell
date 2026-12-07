@@ -43,11 +43,40 @@ fn has_bit(bits: &str, bit: u16) -> bool {
     usize::from_str_radix(word, 16).map(|w| w >> (bit as usize % width) & 1 == 1).unwrap_or(false)
 }
 
-/// Read every button device on its own thread. Returns how many were opened.
+/// Code passed to the sink for any input on non-button devices (touch…),
+/// used to keep the screen on.
+pub const ACTIVITY: u16 = 0;
+
+fn all_devices() -> Vec<String> {
+    (0..32).map(|i| format!("/dev/input/event{i}")).filter(|p| std::path::Path::new(p).exists()).collect()
+}
+
+/// Read every input device on its own thread: buttons report press and
+/// release, everything else reports activity. Returns how many button
+/// devices were opened.
 pub fn watch(sink: Sink) -> usize {
     let sink = std::sync::Arc::new(sink);
+    let buttons = button_devices();
+    for path in all_devices().into_iter().filter(|p| !buttons.contains(p)) {
+        let Ok(mut file) = File::open(&path) else { continue };
+        let sink = sink.clone();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut last = std::time::Instant::now() - std::time::Duration::from_secs(10);
+            while let Ok(n) = file.read(&mut buf) {
+                if n == 0 {
+                    return;
+                }
+                // At most one activity report a second.
+                if last.elapsed() >= std::time::Duration::from_secs(1) {
+                    last = std::time::Instant::now();
+                    sink(ACTIVITY, true);
+                }
+            }
+        });
+    }
     let mut opened = 0;
-    for path in button_devices() {
+    for path in buttons {
         let Ok(mut file) = File::open(&path) else {
             eprintln!("mosaic-shell: can't read {path} (needs the udev rule in dist/udev)");
             continue;

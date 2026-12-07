@@ -61,7 +61,12 @@ pub enum Command {
     /// Absolute 0.0-1.0.
     Volume(f64),
     Mute(bool),
+    /// Screen off (backlight 0, remembering the level) or back on.
+    Screen(bool),
 }
+
+/// Backlight level before the screen went off.
+static SAVED_BRIGHTNESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 async fn proxy<'a>(c: &Connection, dest: &'a str, path: &'a str, iface: &'a str) -> zbus::Result<Proxy<'a>> {
     Builder::<Proxy>::new(c)
@@ -223,6 +228,23 @@ pub async fn apply(c: Option<&Connection>, cmd: Command) {
                 Ok(())
             }
             Command::VolumeStep(_) | Command::Volume(_) | Command::Mute(_) => Ok(()),
+            Command::Screen(on) => {
+                use std::sync::atomic::Ordering;
+                let Some((cur, max, name)) = read_backlight() else { return Ok(()) };
+                let value = if on {
+                    let saved = SAVED_BRIGHTNESS.load(Ordering::Relaxed);
+                    if saved > 0 { saved } else { max / 4 }
+                } else {
+                    if cur > 0 {
+                        SAVED_BRIGHTNESS.store(cur, Ordering::Relaxed);
+                    }
+                    0
+                };
+                proxy(c, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                      "org.freedesktop.login1.Session").await?
+                    .call::<_, _, ()>("SetBrightness", &("backlight", name.as_str(), value))
+                    .await
+            }
             Command::Brightness(v) => {
                 let Some((_, max, name)) = read_backlight() else { return Ok(()) };
                 let value = ((v.clamp(0.0, 1.0) * max as f64).round() as u32).max(1);
