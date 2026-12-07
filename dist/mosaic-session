@@ -35,6 +35,11 @@ for v in gtk-3.0 gtk-4.0; do
         echo 'gtk-decoration-layout=:' >> "$f"
     fi
 done
+# Waydroid binds the compositor's socket when its session starts: restart it
+# for this compositor, in the background (Android takes a while to boot).
+if command -v waydroid >/dev/null && [ -d /var/lib/waydroid/images ] || [ -f /var/lib/waydroid/waydroid.cfg ]; then
+    ( sleep 3; WAYLAND_DISPLAY=mosaic-0 waydroid session stop; WAYLAND_DISPLAY=mosaic-0 exec waydroid session start ) >/dev/null 2>&1 &
+fi
 # QML errors and app output go to the journal: journalctl -t mosaic-shell
 export QT_FORCE_STDERR_LOGGING=1
 exec systemd-cat -t mosaic-shell /usr/local/bin/mosaic-shell
