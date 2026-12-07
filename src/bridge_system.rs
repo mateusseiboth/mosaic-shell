@@ -124,6 +124,34 @@ pub mod qobject {
     impl cxx_qt::Threading for HardwareKeys {}
     impl cxx_qt::Initialize for HardwareKeys {}
 
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        /// False when the agent couldn't register (another agent, no polkit).
+        #[qproperty(bool, available)]
+        #[qproperty(bool, checking)]
+        type PolkitAgent = super::PolkitAgentRust;
+
+        /// Check the password for request `cookie`; answers with done() or rejected().
+        #[qinvokable]
+        fn answer(self: Pin<&mut PolkitAgent>, cookie: &QString, password: &QString);
+        #[qinvokable]
+        fn cancel(self: &PolkitAgent, cookie: &QString);
+
+        #[qsignal]
+        fn ask(self: Pin<&mut PolkitAgent>, cookie: &QString, message: &QString, user: &QString);
+        #[qsignal]
+        fn cancelled(self: Pin<&mut PolkitAgent>, cookie: &QString);
+        #[qsignal]
+        fn done(self: Pin<&mut PolkitAgent>, cookie: &QString);
+        #[qsignal]
+        fn rejected(self: Pin<&mut PolkitAgent>, cookie: &QString);
+    }
+
+    impl cxx_qt::Threading for PolkitAgent {}
+    impl cxx_qt::Initialize for PolkitAgent {}
+
     impl cxx_qt::Threading for SystemStatus {}
     impl cxx_qt::Initialize for SystemStatus {}
     impl cxx_qt::Threading for Notifications {}
@@ -410,5 +438,63 @@ impl cxx_qt::Initialize for qobject::HardwareKeys {
             });
         }));
         self.set_available(opened > 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PolkitAgent: password dialog for apps asking for admin rights
+
+#[derive(Default)]
+pub struct PolkitAgentRust {
+    available: bool,
+    checking: bool,
+    handle: Option<crate::polkit::Handle>,
+}
+
+impl cxx_qt::Initialize for qobject::PolkitAgent {
+    fn initialize(mut self: Pin<&mut Self>) {
+        use crate::polkit::Event;
+        let qt = self.qt_thread();
+        let sink = Box::new(move |ev: Event| {
+            let _ = qt.queue(move |mut o| match ev {
+                Event::Ask { cookie, message, user } => {
+                    o.as_mut().ask(&QString::from(&cookie), &QString::from(&message), &QString::from(&user))
+                }
+                Event::Cancelled(cookie) => o.as_mut().cancelled(&QString::from(&cookie)),
+            });
+        });
+        match crate::polkit::start(sink) {
+            Ok(h) => {
+                self.as_mut().rust_mut().handle = Some(h);
+                self.as_mut().set_available(true);
+            }
+            Err(e) => eprintln!("mosaic-shell: polkit agent not registered: {e}"),
+        }
+    }
+}
+
+impl qobject::PolkitAgent {
+    fn answer(mut self: Pin<&mut Self>, cookie: &QString, password: &QString) {
+        let Some(h) = self.handle.clone() else { return };
+        self.as_mut().set_checking(true);
+        let (cookie, password) = (cookie.to_string(), password.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let ok = h.answer(&cookie, &password);
+            let _ = qt.queue(move |mut o| {
+                o.as_mut().set_checking(false);
+                if ok {
+                    o.as_mut().done(&QString::from(&cookie));
+                } else {
+                    o.as_mut().rejected(&QString::from(&cookie));
+                }
+            });
+        });
+    }
+
+    fn cancel(&self, cookie: &QString) {
+        if let Some(h) = &self.handle {
+            h.cancel(&cookie.to_string());
+        }
     }
 }

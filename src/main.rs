@@ -3,6 +3,7 @@ mod bridge;
 mod bridge_system;
 mod keys;
 mod notifications;
+mod polkit;
 mod session;
 mod sms;
 mod system;

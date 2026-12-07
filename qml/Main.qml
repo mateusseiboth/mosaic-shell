@@ -23,6 +23,7 @@ WaylandCompositor {
     }
     SystemStatus { id: sysStatus }
     Session { id: session }
+    PolkitAgent { id: polkitAgent }
 
     // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini
     //   screen_timeout = seconds before the screen turns off (0 = never)
@@ -581,7 +582,10 @@ WaylandCompositor {
                             () => save("p-applist"),
                             () => appList.openMenuFor(0),
                             () => save("p-applist-menu"),
-                            () => appList.closeMenu(),
+                            () => { appList.closeMenu(); polkitDialog.cookie = "demo"; polkitDialog.user = "lisa"
+                                    polkitDialog.message = "É necessária autenticação para alterar as configurações de rede do sistema" },
+                            () => save("p-polkit"),
+                            () => polkitDialog.close(),
                         ]
                         if (step < all.length) all[step]()
                         else Qt.quit()
@@ -723,6 +727,16 @@ WaylandCompositor {
                     iconFor: (id) => shell.iconFor(id)
                     battery: sysStatus.battery
                     charging: sysStatus.charging
+                }
+
+                // An app asked for admin rights: password dialog over everything
+                // but the lock screen.
+                PolkitDialog {
+                    id: polkitDialog
+                    anchors.fill: parent
+                    anchors.bottomMargin: nav.height + keyboard.shownHeight
+                    z: 95
+                    agent: polkitAgent
                 }
 
                 PowerCurtain {
@@ -874,6 +888,7 @@ WaylandCompositor {
                     onBackHeld: shell.openSwitcher()
                     onBack: {
                         if (actionCenter.isOpen) { actionCenter.close(); return }
+                        if (polkitDialog.open) { polkitDialog.cancel(); return }
                         if (start.editing) { start.exitEdit(); return }
                         if (appList.menuOpen) { appList.closeMenu(); return }
                         if (Qt.inputMethod.visible) { Qt.inputMethod.hide(); return }
