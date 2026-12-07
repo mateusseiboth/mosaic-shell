@@ -103,7 +103,7 @@ impl Handle {
 
 /// The PAM conversation with the helper: answer password prompts, then
 /// SUCCESS or FAILURE. The helper reports to polkitd by itself.
-fn converse(input: impl std::io::BufRead, mut output: impl Write, password: &str) -> bool {
+fn converse(input: impl BufRead, mut output: impl Write, password: &str) -> bool {
     for line in input.lines().map_while(Result::ok) {
         if line.starts_with("PAM_PROMPT_ECHO_OFF") || line.starts_with("PAM_PROMPT_ECHO_ON") {
             let _ = writeln!(output, "{password}");
