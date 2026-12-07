@@ -59,6 +59,19 @@ WaylandCompositor {
                 "got", surf.destinationSize.width + "x" + surf.destinationSize.height,
                 "buffer", surf.bufferSize.width + "x" + surf.bufferSize.height, "scale", surf.bufferScale)
             surf.destinationSizeChanged.connect(report)
+            // GTK sizes its first frame from the monitor, ignoring the first
+            // configure; answer any mismatch by asking again (a few times).
+            let retries = 0
+            surf.destinationSizeChanged.connect(() => {
+                const want = shell.clientSize(), got = surf.destinationSize
+                if (got.width > 0 && !toplevel.fullscreen && retries < 4
+                        && (got.width !== want.width || got.height !== want.height)) {
+                    retries++
+                    toplevel.sendMaximized(want)
+                } else if (got.width === want.width && got.height === want.height) {
+                    retries = 0
+                }
+            })
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
         }
@@ -80,8 +93,17 @@ WaylandCompositor {
     // Ask clients to leave decorations to us (we draw none: apps are full screen).
     XdgDecorationManagerV1 { preferredMode: XdgToplevel.ServerSideDecoration }
 
+    // xdg-output: tell apps the monitor is the app area (between the status
+    // bar and the navigation bar), so GTK and Waydroid size themselves to it.
+    XdgOutputManagerV1 {
     WaylandOutput {
+        id: output
         sizeFollowsWindow: true
+        XdgOutputV1 {
+            name: "DSI-1"
+            logicalPosition: Qt.point(0, Math.round(status.height * design.k))
+            logicalSize: shell.baseClientSize()
+        }
         // Same integer scale as the window (3 on the phone), so QtWayland, the
         // apps and their popups all agree on the screen's logical size.
         scaleFactor: Math.max(1, Math.round(win.screen ? win.screen.devicePixelRatio : 1))
@@ -110,6 +132,11 @@ WaylandCompositor {
                 id: shell
                 anchors.fill: parent
 
+                // The app area without the keyboard, in real logical units.
+                function baseClientSize() {
+                    return Qt.size(Math.round(shell.width * design.k),
+                                   Math.round((shell.height - status.height - nav.height) * design.k))
+                }
                 // Size to ask apps for: the app area in real logical units.
                 function clientSize() {
                     return Qt.size(Math.round(appArea.width * design.k), Math.round(appArea.height * design.k))
@@ -716,5 +743,6 @@ WaylandCompositor {
             }
             }
         }
+    }
     }
 }

@@ -27,6 +27,14 @@ export XDG_SESSION_DESKTOP=mosaic
 # GTK apps draw their own title bar; drop its minimize/maximize/close buttons
 # (apps are always full screen and close from the task switcher).
 command -v gsettings >/dev/null && gsettings set org.gnome.desktop.wm.preferences button-layout ':' 2>/dev/null
+for v in gtk-3.0 gtk-4.0; do
+    f="$HOME/.config/$v/settings.ini"
+    if ! grep -qs '^gtk-decoration-layout' "$f"; then
+        mkdir -p "${f%/*}"
+        grep -qs '^\[Settings\]' "$f" || echo '[Settings]' >> "$f"
+        echo 'gtk-decoration-layout=:' >> "$f"
+    fi
+done
 # QML errors and app output go to the journal: journalctl -t mosaic-shell
 export QT_FORCE_STDERR_LOGGING=1
 exec systemd-cat -t mosaic-shell /usr/local/bin/mosaic-shell
