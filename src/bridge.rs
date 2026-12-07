@@ -18,6 +18,8 @@ pub mod qobject {
         #[qproperty(QStringList, icons)]
         #[qproperty(QStringList, glyphs)]
         #[qproperty(QStringList, execs)]
+        /// Ids of the most recently installed apps (newest .desktop files, up to 3, last 14 days).
+        #[qproperty(QStringList, recent)]
         type AppModel = super::AppModelRust;
 
         /// Launch app `index` on the compositor socket `socket`.
@@ -37,6 +39,17 @@ pub mod qobject {
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
+
+        /// The Start layout saved in ~/.config/mosaic/start.json ("" if none).
+        #[qinvokable]
+        fn load_start_layout(self: &AppModel) -> QString;
+
+        /// Save the Start layout (JSON) and tell everyone it changed.
+        #[qinvokable]
+        fn save_start_layout(self: Pin<&mut AppModel>, json: &QString);
+
+        #[qsignal]
+        fn start_layout_changed(self: Pin<&mut AppModel>);
 
         /// An app exited with an error right after launch.
         #[qsignal]
@@ -60,6 +73,7 @@ pub struct AppModelRust {
     icons: QStringList,
     glyphs: QStringList,
     execs: QStringList,
+    recent: QStringList,
     apps: Vec<App>,
 }
 
@@ -110,6 +124,28 @@ impl qobject::AppModel {
         }
     }
 
+    fn load_start_layout(&self) -> QString {
+        QString::from(&std::fs::read_to_string(start_layout_path()).unwrap_or_default())
+    }
+
+    fn save_start_layout(mut self: Pin<&mut Self>, json: &QString) {
+        let path = start_layout_path();
+        let body = json.to_string();
+        if std::fs::read_to_string(&path).ok().as_deref() == Some(body.as_str()) {
+            return;
+        }
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        // Write then rename: a crash never leaves half a layout.
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, &body).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
+            self.as_mut().start_layout_changed();
+        } else {
+            eprintln!("mosaic-shell: could not save {}", path.display());
+        }
+    }
+
     fn refresh(mut self: Pin<&mut Self>) {
         let list = apps::discover();
         // Unchanged: keep the tiles as they are (no rebuild, no flicker).
@@ -123,11 +159,20 @@ impl qobject::AppModel {
         let icons: QStringList = list.iter().map(|a| QString::from(&a.icon)).collect();
         let glyphs: QStringList = list.iter().map(|a| QString::from(&a.glyph)).collect();
         let execs: QStringList = list.iter().map(|a| QString::from(&a.exec_name())).collect();
+        let recent: QStringList = apps::recent(&list, 3, 14).iter().map(|id| QString::from(id)).collect();
         self.as_mut().rust_mut().apps = list;
         self.as_mut().set_execs(execs);
+        self.as_mut().set_recent(recent);
         self.as_mut().set_glyphs(glyphs);
         self.as_mut().set_ids(ids);
         self.as_mut().set_names(names);
         self.as_mut().set_icons(icons);
     }
+}
+
+fn start_layout_path() -> std::path::PathBuf {
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config"));
+    base.join("mosaic/start.json")
 }

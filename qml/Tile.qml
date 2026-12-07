@@ -23,6 +23,21 @@ Item {
     property real screenX: x
 
     signal clicked()
+    signal pressAndHold()
+    // Edit mode (Start): the others recede, the selected one lifts and can be dragged.
+    property bool editing: false
+    property bool selected: false
+    readonly property bool dragActive: drag.active
+    signal dragMoved(real cx, real cy)
+    property real dragX: 0
+    property real dragY: 0
+    property point grab: Qt.point(0, 0)
+
+    scale: editing ? (selected ? 1.04 : 0.9) : 1
+    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    // Reflow while editing: tiles glide to their new places.
+    Behavior on x { enabled: tile.editing && !drag.active; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on y { enabled: tile.editing && !drag.active; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
     readonly property int cols: size === "small" ? 1 : size === "medium" ? 2 : 4
     readonly property int rows: size === "small" ? 1 : 2
@@ -35,6 +50,11 @@ Item {
     readonly property real tiltMax: size === "wide" ? 5 : size === "medium" ? 8 : 11
 
     transform: [
+        // Follows the finger while dragged.
+        Translate {
+            x: drag.active ? tile.dragX - tile.x : 0
+            y: drag.active ? tile.dragY - tile.y : 0
+        },
         Rotation {
             origin.x: tile.width / 2
             origin.y: tile.height / 2
@@ -64,7 +84,8 @@ Item {
             angle: tile.turn
         }
     ]
-    opacity: tile.turn > 80 ? 0 : 1
+    opacity: (tile.turn > 80 ? 0 : 1) * (editing && !selected ? 0.6 : 1)
+    Behavior on opacity { enabled: tile.turn === 0; NumberAnimation { duration: 150 } }
 
     Flipable {
         id: flip
@@ -150,7 +171,7 @@ Item {
         }
 
         Timer {
-            running: tile.backText.length > 0 && tile.turn === 0
+            running: tile.backText.length > 0 && tile.turn === 0 && !tile.editing
             repeat: true
             // Random phase so live tiles don't flip in lockstep.
             interval: 5000 + Math.floor(Math.random() * 4000)
@@ -161,10 +182,31 @@ Item {
     MouseArea {
         id: area
         anchors.fill: parent
+        pressAndHoldInterval: 500
+        onPressAndHold: tile.pressAndHold()
         onPressed: (m) => {
             tile.nx = Math.max(-1, Math.min(1, (m.x - width / 2) / (width / 2)))
             tile.ny = Math.max(-1, Math.min(1, (m.y - height / 2) / (height / 2)))
         }
         onClicked: tile.clicked()
+    }
+
+    DragHandler {
+        id: drag
+        target: null
+        enabled: tile.selected
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+        onActiveChanged: if (active) {
+            const p = tile.mapToItem(tile.parent, centroid.position.x, centroid.position.y)
+            tile.grab = Qt.point(p.x - tile.x, p.y - tile.y)
+            tile.dragX = tile.x
+            tile.dragY = tile.y
+        }
+        onCentroidChanged: if (active) {
+            const p = tile.mapToItem(tile.parent, centroid.position.x, centroid.position.y)
+            tile.dragX = p.x - tile.grab.x
+            tile.dragY = p.y - tile.grab.y
+            tile.dragMoved(tile.dragX + tile.width / 2, tile.dragY + tile.height / 2)
+        }
     }
 }

@@ -14,6 +14,8 @@ pub struct App {
     pub icon: String,
     /// Monochrome `-symbolic` icon (tinted white on tiles), or empty.
     pub glyph: String,
+    /// When the .desktop file was last changed (install time, roughly).
+    pub installed: Option<std::time::SystemTime>,
 }
 
 fn data_dirs() -> Vec<PathBuf> {
@@ -95,6 +97,7 @@ fn parse(path: &Path, id: String, lang: &str, short: &str, dirs: &[PathBuf]) -> 
         exec: strip_field_codes(&exec?),
         glyph: icon.as_deref().map(|i| find_glyph(i, dirs)).unwrap_or_default(),
         icon: icon.map(|i| find_icon(&i, dirs)).unwrap_or_default(),
+        installed: fs::metadata(path).and_then(|m| m.modified()).ok(),
     })
 }
 
@@ -112,6 +115,14 @@ impl App {
         let first = self.exec.split_whitespace().find(|t| !t.contains('=') && *t != "env").unwrap_or("");
         first.rsplit('/').next().unwrap_or("").to_string()
     }
+}
+
+/// Ids of up to `max` apps installed within the last `days` days, newest first.
+pub fn recent(list: &[App], max: usize, days: u64) -> Vec<String> {
+    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400);
+    let mut v: Vec<&App> = list.iter().filter(|a| a.installed.is_some_and(|t| t >= cutoff)).collect();
+    v.sort_by(|a, b| b.installed.cmp(&a.installed));
+    v.into_iter().take(max).map(|a| a.id.clone()).collect()
 }
 
 /// Icon name or path → `file://` URL (empty if not found).

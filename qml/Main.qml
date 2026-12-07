@@ -241,10 +241,12 @@ WaylandCompositor {
                             onShowAllApps: pages.currentIndex = 1
                         }
                         AppList {
+                            id: appList
                             width: pages.width
                             height: pages.height
                             apps: apps
                             onLaunch: (i, title, icon) => shell.launch(i, title, icon)
+                            onPin: (appId) => { start.pin(appId); pages.currentIndex = 0 }
                         }
                     }
                 }
@@ -522,6 +524,38 @@ WaylandCompositor {
                     }
                 }
 
+                // Development: `--polish-shots=<dir>` walks Start edit mode, the
+                // app list and its menu, saving a PNG per state, then quits.
+                Timer {
+                    readonly property string dir: {
+                        const a = Qt.application.arguments.find(s => s.startsWith("--polish-shots="))
+                        return a ? a.split("=")[1] : ""
+                    }
+                    property int step: 0
+                    property var steps: []
+                    interval: 900
+                    repeat: true
+                    running: dir.length > 0
+                    onTriggered: {
+                        const save = n => win.contentItem.grabToImage(r => r.saveToFile(dir + "/" + n + ".png"))
+                        const all = [
+                            () => save("p-start"),
+                            () => start.enterEdit(2),
+                            () => save("p-edit"),
+                            () => start.resize(2),
+                            () => save("p-edit-resized"),
+                            () => { start.exitEdit(); pages.currentIndex = 1 },
+                            () => save("p-applist"),
+                            () => appList.openMenuFor(0),
+                            () => save("p-applist-menu"),
+                            () => appList.closeMenu(),
+                        ]
+                        if (step < all.length) all[step]()
+                        else Qt.quit()
+                        step++
+                    }
+                }
+
                 // Development: `--screenshots=<dir>` saves start.png, turnstile.png
                 // and applist.png, then quits.
                 Timer {
@@ -733,6 +767,8 @@ WaylandCompositor {
                     // recent apps (task switcher).
                     onHome: {
                         actionCenter.close()
+                        start.exitEdit()
+                        appList.closeMenu()
                         search.hide()
                         if (doubleTap.running) {
                             doubleTap.stop()
@@ -746,6 +782,8 @@ WaylandCompositor {
                     onBackHeld: shell.openSwitcher()
                     onBack: {
                         if (actionCenter.isOpen) { actionCenter.close(); return }
+                        if (start.editing) { start.exitEdit(); return }
+                        if (appList.menuOpen) { appList.closeMenu(); return }
                         if (Qt.inputMethod.visible) { Qt.inputMethod.hide(); return }
                         if (search.open) { search.hide(); return }
                         if (shell.mode === "switcher" && shell.current >= 0) shell.showWindow(shell.current)
