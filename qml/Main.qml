@@ -333,11 +333,12 @@ WaylandCompositor {
                             height: realSize.height
                             property real cardFactor: card ? switcher.cardScale : 1
                             Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            // An app that won't get smaller than the app area (minimum
-                            // size, e.g. LocalSend's 400 px) is scaled down to fit.
+                            // An app wider than the app area (a minimum width, e.g.
+                            // LocalSend's 400 px) is scaled down to fit. Extra height is
+                            // just clipped: Waydroid declares the full output height but
+                            // draws only in the area it was given.
                             readonly property real fit: Math.min(1,
-                                shell.clientSize().width / Math.max(1, realSize.width),
-                                shell.clientSize().height / Math.max(1, realSize.height))
+                                shell.clientSize().width / Math.max(1, realSize.width))
                             readonly property real visualScale: cardFactor * fit / design.k
                             x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
                             y: (card ? (appArea.height - height * visualScale) / 2 : 0)
