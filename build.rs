@@ -13,6 +13,7 @@ fn main() {
         QmlFile::from("qml/VolumePanel.qml"),
         QmlFile::from("qml/LockScreen.qml"),
         QmlFile::from("qml/PowerCurtain.qml"),
+        QmlFile::from("qml/SearchPanel.qml"),
     ];
     CxxQtBuilder::new_qml_module(QmlModule::new("Mosaic.Shell").qml_files(files))
         .qt_module("Quick")

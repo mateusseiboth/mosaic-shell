@@ -232,6 +232,8 @@ pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
         // The shell's own scaling and eglfs settings are not for its clients:
         // they scale by the output's scale factor instead.
         .env_remove("QT_SCALE_FACTOR")
+        // Apps use the shell's keyboard through text-input, not one of their own.
+        .env_remove("QT_IM_MODULE")
         .env_remove("QT_QPA_EGLFS_INTEGRATION")
         .env_remove("QT_QPA_EGLFS_ALWAYSSET_MODE")
         .env_remove("QT_QPA_EGLFS_KMS_CONFIG")

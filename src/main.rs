@@ -11,6 +11,11 @@ fn main() {
     // Lets the shared Theme re-read ~/.config/mosaic/theme.ini (live accent changes).
     // SAFETY: set before any other thread starts.
     unsafe { std::env::set_var("QML_XHR_ALLOW_FILE_READ", "1") };
+    // The shell's own keyboard, which also types into apps (text-input).
+    if std::env::var_os("QT_IM_MODULE").is_none() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("QT_IM_MODULE", "qtvirtualkeyboard") };
+    }
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
 

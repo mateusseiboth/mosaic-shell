@@ -1,6 +1,7 @@
 import QtQuick
 import Mosaic.Controls
 import QtQuick.Window
+import QtQuick.VirtualKeyboard
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import Mosaic.Shell
@@ -33,6 +34,19 @@ WaylandCompositor {
             toplevel.sendMaximized(Qt.size(appArea.width, appArea.height))
             windows.append({ shellSurface: xdgSurface, toplevel: toplevel })
             shell.showWindow(windows.count - 1)
+        }
+    }
+
+    // On-screen keyboard for apps: they ask for text input over these
+    // protocols and the shell's keyboard (below) types into them.
+    TextInputManager {}
+    QtTextInputMethodManager {}
+    // text-input-v3 (GTK) needs Qt 6.12's QtWayland; load it when present.
+    Component.onCompleted: {
+        try {
+            Qt.createQmlObject("import QtWayland.Compositor; TextInputManagerV3 {}", comp)
+        } catch (e) {
+            console.info("mosaic-shell: no text-input-v3 in this Qt; GTK apps get no keyboard")
         }
     }
 
@@ -173,8 +187,14 @@ WaylandCompositor {
                     id: appArea
                     anchors.fill: parent
                     anchors.topMargin: status.height
-                    anchors.bottomMargin: nav.height
+                    anchors.bottomMargin: nav.height + keyboard.shownHeight
                     visible: shell.mode === "app" || shell.mode === "switcher"
+
+                    // Apps shrink while the keyboard is up, so the text field stays visible.
+                    onHeightChanged: {
+                        for (let i = 0; i < windows.count; i++)
+                            windows.get(i).toplevel.sendMaximized(Qt.size(width, height))
+                    }
 
                     // Task switcher state. `offset` is the (fractional) index of
                     // the card in the middle of the screen.
@@ -481,6 +501,27 @@ WaylandCompositor {
                     status: sysStatus
                 }
 
+                SearchPanel {
+                    id: search
+                    anchors.fill: parent
+                    anchors.bottomMargin: nav.height
+                    z: 15
+                    apps: apps
+                    onLaunch: (i) => shell.launch(i, apps.names[i], apps.icons[i])
+                }
+
+                Timer { id: doubleTap; interval: 350 }
+
+                // The on-screen keyboard, just above the navigation bar.
+                InputPanel {
+                    id: keyboard
+                    z: 90
+                    width: parent.width
+                    readonly property real shownHeight: active ? height : 0
+                    y: active ? parent.height - nav.height - height : parent.height
+                    Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
+                }
+
                 LockScreen {
                     id: lockScreen
                     anchors.fill: parent
@@ -524,10 +565,25 @@ WaylandCompositor {
                 NavBar {
                     id: nav
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    onHome: { actionCenter.close(); shell.goHome() }
+                    // Start goes home at once; a second tap within 350 ms opens the
+                    // recent apps (task switcher).
+                    onHome: {
+                        actionCenter.close()
+                        search.hide()
+                        if (doubleTap.running) {
+                            doubleTap.stop()
+                            shell.openSwitcher()
+                        } else {
+                            doubleTap.start()
+                            shell.goHome()
+                        }
+                    }
+                    onSearch: search.open ? search.hide() : search.show()
                     onBackHeld: shell.openSwitcher()
                     onBack: {
                         if (actionCenter.isOpen) { actionCenter.close(); return }
+                        if (Qt.inputMethod.visible) { Qt.inputMethod.hide(); return }
+                        if (search.open) { search.hide(); return }
                         if (shell.mode === "switcher" && shell.current >= 0) shell.showWindow(shell.current)
                         else if (shell.mode !== "home") shell.goHome()
                         else if (pages.currentIndex > 0) pages.toStart()
