@@ -1,0 +1,5 @@
+# /etc/udev/rules.d/70-mosaic-keys.rules
+# Let the active session read the phone's buttons (power, volume): devices
+# with keys but that are not full keyboards. Without it the shell never sees
+# the power key (lock, power-off curtain) or the volume keys.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"
