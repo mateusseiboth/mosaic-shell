@@ -1,10 +1,13 @@
 import QtQuick
 import Mosaic.Controls
 import QtQuick.Window
+import QtMultimedia
 import QtCore
 import QtQuick.VirtualKeyboard
+import QtQuick.VirtualKeyboard.Settings
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
+import QtWayland.Compositor.PresentationTime
 import Mosaic.Shell
 
 // The shell is the Wayland compositor: apps are its clients, and their
@@ -23,29 +26,106 @@ WaylandCompositor {
     }
     SystemStatus { id: sysStatus }
     Session { id: session }
+    // GTK apps follow the accent chosen in Configurações (and the dark style).
+    Connections {
+        target: Theme
+        function onAccentChanged() { session.applyDesktopTheme(Theme.accent.toString()) }
+    }
     PolkitAgent { id: polkitAgent }
+    Schedule { id: schedule }
 
-    // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini
-    //   screen_timeout = seconds before the screen turns off (0 = never)
-    //   quiet          = do not disturb (no toasts)
+    // Incoming call with Telefone closed: wake up, ring, and show the app over
+    // the lock screen (which comes back once the call screen is left).
+    Telephony {
+        id: telephony
+        onRinging: (number) => {
+            if (screen.off) screen.wake()
+            lockScreen.callOverride = true
+            ringtonePlayer.source = "file://" + (prefs.ringtone || "/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga")
+            ringtonePlayer.play()
+            shell.launchById("org.mosaic.Phone")
+        }
+        onSilent: ringtonePlayer.stop()
+    }
+    MediaPlayer { id: ringtonePlayer; loops: MediaPlayer.Infinite; audioOutput: AudioOutput {} }
+
+    // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini,
+    // section [shell] (the full list is in mosaic-settings' README):
+    //   screen_timeout, quiet, keyboard_layouts, quick_actions, rotation_lock,
+    //   start_columns, start_background, lock_background, lock_notifications,
+    //   night_light(_schedule/_strength/_start/_end), clock_24h,
+    //   notification_sound
     // Re-read every few seconds so a change made in Settings applies at once.
     QtObject {
         id: prefs
         readonly property string url: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mosaic/shell.ini"
         property int screenTimeout: 60
         property bool quiet: false
+        // Keyboard languages turned on in Settings ("pt_BR,en_US"); none = the system's.
+        property var keyboardLayouts: []
+        onKeyboardLayoutsChanged: VirtualKeyboardSettings.activeLocales = keyboardLayouts
+        // Action Center quick actions, in order; empty = the default set.
+        property var quickActions: []
+        property bool rotationLock: false
+        property int startColumns: 4
+        property string startBackground: ""
+        property string lockBackground: ""
+        property bool lockNotifications: true
+        property bool nightLight: false
+        property bool nightLightSchedule: false
+        property int nightLightStrength: 50
+        property string nightLightStart: "21:00"
+        property string nightLightEnd: "07:00"
+        property bool clock24h: true
+        property string notificationSound: ""
+        property string ringtone: ""
+
+        // key=value pairs of the [shell] section; QSettings quotes values with commas.
+        function parse(text) {
+            const out = {}
+            let inShell = false
+            for (const raw of text.split("\n")) {
+                const line = raw.trim()
+                if (line.startsWith("[")) { inShell = line === "[shell]"; continue }
+                const eq = line.indexOf("=")
+                if (!inShell || eq < 1) continue
+                out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim().replace(/^"(.*)"$/, "$1")
+            }
+            return out
+        }
         function read() {
             const x = new XMLHttpRequest()
             try { x.open("GET", url, false); x.send() } catch (e) { return }
-            const t = x.responseText || ""
-            const m = /screen_timeout=(\d+)/.exec(t)
-            if (m) screenTimeout = parseInt(m[1])
-            const q = /quiet=(true|false)/.exec(t)
-            if (q) quiet = q[1] === "true"
+            const v = parse(x.responseText || "")
+            const str = (k, d) => v[k] !== undefined ? v[k] : d
+            const num = (k, d) => { const n = parseInt(v[k]); return isNaN(n) ? d : n }
+            const bool = (k, d) => v[k] === undefined ? d : v[k] === "true"
+            const list = k => (v[k] || "").split(",").map(i => i.trim()).filter(i => i.length > 0)
+            const setList = (prop, next) => { if (next.join(",") !== prefs[prop].join(",")) prefs[prop] = next }
+
+            screenTimeout = num("screen_timeout", 60)
+            quiet = bool("quiet", false)
+            setList("keyboardLayouts", list("keyboard_layouts"))
+            setList("quickActions", list("quick_actions"))
+            rotationLock = bool("rotation_lock", false)
+            startColumns = num("start_columns", 4) === 6 ? 6 : 4
+            startBackground = str("start_background", "")
+            lockBackground = str("lock_background", "")
+            lockNotifications = bool("lock_notifications", true)
+            nightLight = bool("night_light", false)
+            nightLightSchedule = bool("night_light_schedule", false)
+            nightLightStrength = Math.max(10, Math.min(100, num("night_light_strength", 50)))
+            nightLightStart = str("night_light_start", "21:00")
+            nightLightEnd = str("night_light_end", "07:00")
+            clock24h = bool("clock_24h", true)
+            notificationSound = str("notification_sound", "")
+            ringtone = str("ringtone", "")
         }
+        // Only the keys the shell itself changes (from the Action Center).
         function write() {
             store.screen_timeout = screenTimeout
             store.quiet = quiet
+            store.rotation_lock = rotationLock
             store.sync()
         }
         property Settings store: Settings {
@@ -53,6 +133,7 @@ WaylandCompositor {
             category: "shell"
             property int screen_timeout: 60
             property bool quiet: false
+            property bool rotation_lock: false
         }
         property Timer poll: Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: prefs.read() }
     }
@@ -60,10 +141,17 @@ WaylandCompositor {
         id: notes
         onArrived: (id, app, summary, body, icon) => {
             if (actionCenter.isOpen || prefs.quiet) return
+            if (prefs.notificationSound) {
+                notifySound.source = "file://" + prefs.notificationSound
+                notifySound.play()
+            }
             const n = JSON.parse(json).find(x => x.id === id)
             toast.show(id, app, summary, body, (n && shell.iconFor(n.desktop_entry)) || icon)
         }
     }
+
+    // The notification sound chosen in Configurações > Sons (none by default).
+    MediaPlayer { id: notifySound; audioOutput: AudioOutput {} }
 
     // Open windows: {shellSurface, toplevel}.
     ListModel { id: windows }
@@ -80,10 +168,12 @@ WaylandCompositor {
             // the maximized state (e.g. a GTK title bar button) is answered by
             // maximizing again; minimize means "back to Start"; real fullscreen
             // (video) is allowed and returns to maximized afterwards.
-            const fill = () => shell.clientSize()
+            const fill = () => shell.baseClientSize()
             toplevel.unsetMaximized.connect(() => toplevel.sendMaximized(fill()))
             toplevel.unsetFullscreen.connect(() => toplevel.sendMaximized(fill()))
-            toplevel.setFullscreen.connect(() => toplevel.sendFullscreen(fill()))
+            // Real fullscreen (video, games): the whole screen, bars hidden.
+            toplevel.setFullscreen.connect(() => toplevel.sendFullscreen(shell.screenSize()))
+            toplevel.fullscreenChanged.connect(() => shell.refreshFullscreen())
             toplevel.setMinimized.connect(() => shell.goHome())
             toplevel.maximizedChanged.connect(() => {
                 if (!toplevel.maximized && !toplevel.fullscreen) toplevel.sendMaximized(fill())
@@ -124,13 +214,26 @@ WaylandCompositor {
     TextInputManager {}
     QtTextInputMethodManager {}
     // text-input-v3 (GTK) needs Qt 6.12's QtWayland; load it when present.
+    // Further protocols, each loaded only when this QtWayland provides it:
+    //   text-input-v3     GTK's on-screen keyboard
+    //   idle-inhibit      a playing video keeps the screen on
     Component.onCompleted: {
-        try {
-            Qt.createQmlObject("import QtWayland.Compositor; TextInputManagerV3 {}", comp)
-        } catch (e) {
-            console.info("mosaic-shell: no text-input-v3 in this Qt; GTK apps get no keyboard")
+        session.applyDesktopTheme(Theme.accent.toString())
+        const optional = [
+            ["import QtWayland.Compositor; TextInputManagerV3 {}", "text-input-v3 (GTK apps get no keyboard)"],
+            ["import QtWayland.Compositor; IdleInhibitManagerV1 {}", "idle-inhibit"],
+        ]
+        for (const [qml, what] of optional) {
+            try {
+                Qt.createQmlObject(qml, comp)
+            } catch (e) {
+                console.info("mosaic-shell: not available in this Qt:", what)
+            }
         }
     }
+
+    // presentation-time: smooth video timing (QtWayland 6.3+).
+    PresentationTime {}
 
     // Ask clients to leave decorations to us (we draw none: apps are full screen).
     XdgDecorationManagerV1 { preferredMode: XdgToplevel.ServerSideDecoration }
@@ -183,6 +286,46 @@ WaylandCompositor {
                 function clientSize() {
                     return Qt.size(Math.round(appArea.width * design.k), Math.round(appArea.height * design.k))
                 }
+                // The whole screen in real logical units (fullscreen apps).
+                function screenSize() {
+                    return Qt.size(Math.round(shell.width * design.k), Math.round(shell.height * design.k))
+                }
+
+                // The app on screen asked for fullscreen: status and navigation
+                // bars hide (swipe up from the bottom edge to bring the latter back).
+                property bool fullscreen: false
+                function refreshFullscreen() {
+                    const w = mode === "app" && current >= 0 ? windows.get(current) : null
+                    fullscreen = !!(w && w.toplevel && w.toplevel.fullscreen)
+                }
+                onModeChanged: refreshFullscreen()
+                onCurrentChanged: refreshFullscreen()
+
+                // A video playing in the app on screen keeps it awake.
+                function isIdleInhibited() {
+                    const w = mode === "app" && current >= 0 ? windows.get(current) : null
+                    return !!(w && w.shellSurface && w.shellSurface.surface && w.shellSurface.surface.inhibitsIdle)
+                }
+
+                // Where to go when window i goes away: its parent (a dialog
+                // closing returns to its app), another window of the same app,
+                // or -1 for Start.
+                function successorOf(i) {
+                    const gone = windows.get(i).toplevel
+                    const parentTl = gone ? gone.parentToplevel : null
+                    const appId = gone ? gone.appId : ""
+                    for (let j = 0; j < windows.count; j++) {
+                        if (j === i) continue
+                        const tl = windows.get(j).toplevel
+                        if (tl && parentTl && tl === parentTl) return j
+                    }
+                    for (let j = windows.count - 1; j >= 0; j--) {
+                        if (j === i) continue
+                        const tl = windows.get(j).toplevel
+                        if (tl && appId && tl.appId === appId) return j
+                    }
+                    return -1
+                }
 
                 // "home" (Start/app list), "launching" (splash), "app", "switcher".
                 property string mode: "home"
@@ -201,7 +344,7 @@ WaylandCompositor {
                     }
 
                     splash.title = title
-                    splash.icon = icon
+                    splash.icon = apps.glyphs[appIndex] || icon
                     pendingId = id
                     start.turnstileOut()
                     mode = "launching"
@@ -244,6 +387,8 @@ WaylandCompositor {
                 }
 
                 function goHome() {
+                    // Leaving a call shown over the lock screen locks again.
+                    lockScreen.callOverride = false
                     // Apps may have been installed or removed meanwhile.
                     apps.refresh()
                     if (mode === "home") { pages.toStart(); return }
@@ -271,8 +416,20 @@ WaylandCompositor {
                             width: pages.width
                             height: pages.height
                             apps: apps
+                            // Unread notifications per app, shown on its tile.
+                            counts: {
+                                const out = {}
+                                for (const n of JSON.parse(notes.json)) {
+                                    const id = n.desktop_entry || ""
+                                    if (id) out[id] = (out[id] || 0) + 1
+                                }
+                                return out
+                            }
+                            columns: prefs.startColumns
+                            background: prefs.startBackground
                             onLaunch: (i, title, icon) => shell.launch(i, title, icon)
                             onShowAllApps: pages.currentIndex = 1
+                            onOpenClock: shell.launchById(apps.ids.includes("org.mosaic.Alarms") ? "org.mosaic.Alarms" : "clocks")
                         }
                         AppList {
                             id: appList
@@ -314,17 +471,18 @@ WaylandCompositor {
                 Item {
                     id: appArea
                     anchors.fill: parent
-                    anchors.topMargin: status.height
-                    anchors.bottomMargin: nav.height + keyboard.shownHeight
+                    anchors.topMargin: shell.fullscreen ? 0 : status.height
+                    anchors.bottomMargin: (shell.fullscreen ? 0 : nav.height) + keyboard.shownHeight
                     visible: shell.mode === "app" || shell.mode === "switcher"
                     // An app that draws bigger than asked never spills over the bars.
                     clip: shell.mode === "app"
 
                     // Apps shrink while the keyboard is up, so the text field stays visible.
                     onHeightChanged: {
+                        if (shell.fullscreen) return
                         for (let i = 0; i < windows.count; i++) {
                             const tl = windows.get(i).toplevel
-                            if (tl) tl.sendMaximized(shell.clientSize())
+                            if (tl && !tl.fullscreen) tl.sendMaximized(shell.clientSize())
                         }
                     }
 
@@ -442,9 +600,13 @@ WaylandCompositor {
                                 // destroys this delegate (and its scope).
                                 const i = index
                                 const wasCurrent = i === shell.current
+                                const next = wasCurrent ? shell.successorOf(i) : -1
                                 if (shell.current > i) shell.current--
                                 if (switcher.closing === i) switcher.closing = -1
-                                if (wasCurrent) {
+                                if (wasCurrent && next >= 0 && shell.mode === "app") {
+                                    // Indexes after i move down by one once the row goes.
+                                    shell.current = next > i ? next - 1 : next
+                                } else if (wasCurrent) {
                                     shell.current = -1
                                     if (shell.mode === "app") shell.goHome()
                                 }
@@ -614,8 +776,10 @@ WaylandCompositor {
                         const open = id => { const i = apps.ids.indexOf(id); if (i >= 0) shell.launch(i, apps.names[i], apps.icons[i]) }
                         const iconFor = id => shell.iconFor(id)
                         const steps = [
-                            () => { save("start"); start.turnProgress = 0.45 },
-                            () => { save("turnstile"); start.turnProgress = 0; pages.currentIndex = 1 },
+                            () => save("start"),
+                            () => start.turnProgress = 0.45,
+                            () => save("turnstile"),
+                            () => { start.turnProgress = 0; pages.currentIndex = 1 },
                             () => save("applist"),
                             () => pages.toStart(),
                             () => actionCenter.open(),
@@ -633,7 +797,11 @@ WaylandCompositor {
                             () => save("lock-pin"),
                             () => { lockScreen.locked = false; curtain.show() },
                             () => save("power"),
-                            () => curtain.hide(),
+                            () => { curtain.hide(); win.requestActivate(); search.show(); Qt.inputMethod.show() },
+                            () => save("keyboard"),
+                            () => { search.hide(); alarmBanner.ring({ kind: "alarm", title: "06:30", detail: "academia", sound: "" }) },
+                            () => save("alarm"),
+                            () => alarmBanner.dismiss(),
                         ]
                         if (demo.length > 0) steps.push(
                             () => open(demo[0]),
@@ -653,8 +821,11 @@ WaylandCompositor {
                 StatusBar {
                     id: status
                     anchors { left: parent.left; right: parent.right; top: parent.top }
+                    visible: !shell.fullscreen
                     z: 25   // stays visible over the Action Center, as on the phone
                     status: sysStatus
+                    background: Qt.tint(Theme.background, Qt.rgba(0.122, 0.122, 0.122, actionCenter.progress))
+                    clock24h: prefs.clock24h
 
                     // Pull down from the status bar for the Action Center.
                     DragHandler {
@@ -676,7 +847,9 @@ WaylandCompositor {
                     iconFor: (id) => shell.iconFor(id)
                     onOpenSettings: shell.launchById(apps.ids.includes("org.mosaic.Settings") ? "org.mosaic.Settings" : "settings")
                     onOpenApp: (id) => shell.launchById(id)
-                    onToggleRotationLock: rotationLocked = !rotationLocked
+                    rotationLocked: prefs.rotationLock
+                    onToggleRotationLock: { prefs.rotationLock = !prefs.rotationLock; prefs.write() }
+                    order: prefs.quickActions
                     onLockRequested: lockScreen.lockNow()
                     quiet: prefs.quiet
                     onToggleQuiet: { prefs.quiet = !prefs.quiet; prefs.write() }
@@ -714,7 +887,7 @@ WaylandCompositor {
                     z: 90
                     width: parent.width
                     readonly property real shownHeight: active ? height : 0
-                    y: active ? parent.height - nav.height - height : parent.height
+                    y: active ? parent.height - (shell.fullscreen ? 0 : nav.height) - height : parent.height
                     Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
                 }
 
@@ -727,6 +900,8 @@ WaylandCompositor {
                     iconFor: (id) => shell.iconFor(id)
                     battery: sysStatus.battery
                     charging: sysStatus.charging
+                    background: prefs.lockBackground
+                    showNotifications: prefs.lockNotifications
                 }
 
                 // An app asked for admin rights: password dialog over everything
@@ -737,6 +912,31 @@ WaylandCompositor {
                     anchors.bottomMargin: nav.height + keyboard.shownHeight
                     z: 95
                     agent: polkitAgent
+                }
+
+                // Alarms (Alarmes) and calendar reminders (Calendário) ring here,
+                // whether or not their apps are open.
+                AlarmBanner {
+                    id: alarmBanner
+                    z: 105
+                    snoozeMinutes: schedule.snoozeMinutes
+                    onWoke: if (screen.off) screen.wake()
+                }
+                Timer {
+                    interval: 5000
+                    running: true
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: {
+                        const now = new Date()
+                        const due = JSON.parse(schedule.check(now.getDay(), now.getHours(), now.getMinutes(),
+                                                              Math.floor(now.getTime() / 1000)))
+                        for (const a of due.alarms || [])
+                            alarmBanner.ring({ kind: "alarm", title: Qt.formatTime(now, "HH:mm"),
+                                               detail: a.label || "", sound: a.sound.startsWith("/") ? "file://" + a.sound : a.sound })
+                        for (const r of due.reminders || [])
+                            alarmBanner.ring({ kind: "reminder", title: r.title, detail: r.body || "", sound: "" })
+                    }
                 }
 
                 PowerCurtain {
@@ -764,6 +964,35 @@ WaylandCompositor {
                         })
                     }
                 }
+                // Night light (Configurações > Tela): a warm veil over everything,
+                // always or between the chosen hours. Touches pass through.
+                Rectangle {
+                    id: nightVeil
+                    anchors.fill: parent
+                    z: 280
+                    color: "#ff8c1a"
+                    property bool scheduled: true
+                    function isInWindow(now) {
+                        const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + (m || 0) }
+                        const n = now.getHours() * 60 + now.getMinutes()
+                        const from = toMin(prefs.nightLightStart), to = toMin(prefs.nightLightEnd)
+                        // A window past midnight (21:00 to 07:00) wraps around.
+                        return from <= to ? n >= from && n < to : n >= from || n < to
+                    }
+                    function refresh() { scheduled = !prefs.nightLightSchedule || isInWindow(new Date()) }
+                    readonly property bool lit: prefs.nightLight && scheduled
+                    opacity: lit ? prefs.nightLightStrength / 100 * 0.3 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 600 } }
+                    Timer { interval: 60000; running: true; repeat: true; triggeredOnStart: true; onTriggered: nightVeil.refresh() }
+                    Connections {
+                        target: prefs
+                        function onNightLightScheduleChanged() { nightVeil.refresh() }
+                        function onNightLightStartChanged() { nightVeil.refresh() }
+                        function onNightLightEndChanged() { nightVeil.refresh() }
+                    }
+                }
+
                 Rectangle {
                     id: flashLayer
                     anchors.fill: parent
@@ -840,7 +1069,10 @@ WaylandCompositor {
                     id: idle
                     interval: Math.max(5, prefs.screenTimeout) * 1000
                     running: !screen.off && hwKeys.available && prefs.screenTimeout > 0
-                    onTriggered: if (!curtain.shown) screen.sleep()
+                    onTriggered: {
+                        if (curtain.shown || alarmBanner.shown || shell.isIdleInhibited()) { restart(); return }
+                        screen.sleep()
+                    }
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -866,9 +1098,27 @@ WaylandCompositor {
                 Shortcut { enabled: !hwKeys.available; sequence: "VolumeUp"; context: Qt.ApplicationShortcut; onActivated: volume.step(5) }
                 Shortcut { enabled: !hwKeys.available; sequence: "VolumeDown"; context: Qt.ApplicationShortcut; onActivated: volume.step(-5) }
 
+                // Fullscreen app: a swipe up from the bottom edge shows the
+                // navigation bar for a moment, over the app.
+                Timer { id: navPeek; interval: 3000 }
+                Item {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 18
+                    z: 89
+                    enabled: shell.fullscreen && !navPeek.running
+                    DragHandler {
+                        target: null
+                        xAxis.enabled: false
+                        onTranslationChanged: if (active && translation.y < -20) navPeek.restart()
+                    }
+                }
+
                 NavBar {
                     id: nav
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    anchors.bottomMargin: shell.fullscreen && !navPeek.running ? -height : 0
+                    Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }
+                    z: 89
                     // Start goes home at once; a second tap within 350 ms opens the
                     // recent apps (task switcher).
                     onHome: {

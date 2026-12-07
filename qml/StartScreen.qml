@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import Mosaic.Controls
 
 // Start: tiles packed into a 4-column grid, scrolling vertically.
@@ -11,19 +12,30 @@ Flickable {
     id: start
 
     property var apps        // AppModel
+    // Live counts per desktop id (notifications not yet seen), from the shell.
+    property var counts: ({})
     // WP 8.1 metrics (×0.9): 24 px page margin, 12 px between tiles.
     property real margin: 21.6
     property real gap: 10.8
-    readonly property real cell: (width - margin * 2 - gap * 3) / 4
+    // 4 small-tile columns (two medium tiles across), or 6 with "mostrar mais
+    // blocos" (three medium tiles across, as WP 8.1).
+    property int columns: 4
+    readonly property real cell: (width - margin * 2 - gap * (columns - 1)) / columns
+    onColumnsChanged: pack()
+    // Start background (WP 8.1): tiles turn into windows onto this picture,
+    // which stays put while the tiles scroll over it. "" = plain accent tiles.
+    property string background: ""
 
     signal launch(int appIndex, string title, string icon)
     signal showAllApps()
+    // The clock tile opens the alarms app.
+    signal openClock()
 
     contentWidth: width
     contentHeight: grid.y + grid.height + 80
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.DragOverBounds
-    interactive: !dragging
+    interactive: !tileDragging
 
     // ---- Layout: one row per tile, in order. Packing fills row/col.
     // Roles: kind ("clock" | "app"), appId (desktop id), app (index in AppModel), size, row, col.
@@ -87,7 +99,7 @@ Flickable {
 
     function spanOf(size) { return size === "small" ? [1, 1] : size === "medium" ? [2, 2] : [4, 2] }
 
-    // First-fit packing into 4 columns, row by row, in model order.
+    // First-fit packing into `columns` columns, row by row, in model order.
     function pack() {
         const used = []
         const free = (r, c) => !(used[r] && used[r][c])
@@ -96,7 +108,7 @@ Flickable {
             const [w, h] = spanOf(tiles.get(i).size)
             let done = false
             for (let r = 0; !done; r++) {
-                for (let c = 0; c + w <= 4 && !done; c++) {
+                for (let c = 0; c + w <= start.columns && !done; c++) {
                     let ok = true
                     for (let dr = 0; dr < h && ok; dr++)
                         for (let dc = 0; dc < w && ok; dc++)
@@ -136,10 +148,11 @@ Flickable {
     // ---- Edit mode
     property bool editing: false
     property int selected: -1
-    property bool dragging: false
+    // A tile is being dragged in edit mode (not Flickable.dragging).
+    property bool tileDragging: false
 
     function enterEdit(i) { editing = true; selected = i }
-    function exitEdit() { editing = false; selected = -1; dragging = false }
+    function exitEdit() { editing = false; selected = -1; tileDragging = false }
     function unpin(i) {
         tiles.remove(i)
         selected = -1
@@ -221,8 +234,14 @@ Flickable {
                 icon: isClock ? "" : start.apps.icons[app] || ""
                 glyph: isClock ? "" : start.apps.glyphs[app] || ""
                 frontText: isClock ? clock.time : ""
-                backText: isClock ? clock.date : (size === "small" ? "" : title)
+                // Only live tiles turn over; an app tile with nothing new stays put.
+                backText: size === "small" ? "" : isClock ? clock.date : (start.liveBack[appId] || "")
 
+                count: isClock ? 0 : (start.counts[appId] || 0)
+                background: start.background
+                // Where the picture's top-left corner is, in this tile's coordinates.
+                backgroundOrigin: Qt.point(-(grid.x + x), -(grid.y + y - start.contentY))
+                backgroundSize: Qt.size(start.width, start.height)
                 editing: start.editing
                 selected: start.editing && index === start.selected
 
@@ -232,11 +251,12 @@ Flickable {
                 turn: Math.max(0, Math.min(1, (start.turnProgress - delay) / 0.5)) * 90
 
                 onClicked: {
-                    if (start.editing) start.selected = index
-                    else if (!isClock) start.launch(app, title, icon)
+                    if (start.editing) { start.selected = index; return }
+                    if (isClock) { start.openClock(); return }
+                    start.launch(app, title, glyph || icon)
                 }
                 onPressAndHold: start.enterEdit(index)
-                onDragActiveChanged: start.dragging = dragActive
+                onDragActiveChanged: start.tileDragging = dragActive
                 onDragMoved: (cx, cy) => start.dragOver(cx, cy)
             }
         }
@@ -245,7 +265,7 @@ Flickable {
         Item {
             id: editButtons
             readonly property Item target: start.selected >= 0 ? repeater.itemAt(start.selected) : null
-            visible: target !== null && !start.dragging
+            visible: target !== null && !start.tileDragging
             x: target ? target.x : 0
             y: target ? target.y : 0
             width: target ? target.width : 0
@@ -305,6 +325,23 @@ Flickable {
         }
     }
 
+    // Live tile backs per desktop id. Clima writes its tile data to
+    // ~/.cache/mosaic/weather-tile.json; read every minute.
+    property var liveBack: ({})
+    function readWeather() {
+        const url = StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/mosaic/weather-tile.json"
+        const x = new XMLHttpRequest()
+        try { x.open("GET", url, false); x.send() } catch (e) { return }
+        let w = null
+        try { w = JSON.parse(x.responseText || "null") } catch (e) { return }
+        if (!w || w.temp === undefined) return
+        const lines = [Math.round(w.temp) + "°", w.condition || "", w.city || ""].filter(l => l.length > 0)
+        const next = Object.assign({}, liveBack)
+        next["org.mosaic.Weather"] = lines.join("\n")
+        liveBack = next
+    }
+    Timer { interval: 60000; running: true; repeat: true; triggeredOnStart: true; onTriggered: start.readWeather() }
+
     // Shared clock text for the live clock tile.
     QtObject {
         id: clock
@@ -316,5 +353,11 @@ Flickable {
             date = d.toLocaleDateString(Qt.locale(), "dddd\nd 'de' MMMM")
         }
     }
-    Timer { interval: 10000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.update() }
+    Timer {
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        interval: 1000 * (60 - new Date().getSeconds())
+        onTriggered: { clock.update(); interval = 1000 * (60 - new Date().getSeconds()) }
+    }
 }

@@ -40,12 +40,20 @@ Early work. It does today:
 - Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top.
 - Incoming SMS (ModemManager) notify even when Messaging is closed.
 - Volume keys show the volume banner (PipeWire through `wpctl`).
-- On-screen keyboard (Qt Virtual Keyboard) in a Windows Phone style — flat dark keys, accent on the pressed key and on enter — that also types into apps over text-input. The style lives in `qml/keyboard/QtQuick/VirtualKeyboard/Styles/mosaic` (derived from Qt's default style, GPL-3.0); install it under `/usr/share/mosaic/qml/QtQuick/VirtualKeyboard/Styles/mosaic`.
+- On-screen keyboard (Qt Virtual Keyboard) measured from the Windows Phone 8 keyboard: ten flat keys a row on a dark board, lower-case letters, shift and backspace one and a half keys wide, `&123 , space . enter` underneath, the accent on the pressed key and its preview, a white shift key while latched (underlined for caps lock), accents on hold (á, ã, ç…), two pages of symbols, a phone pad for numbers and a language key (PT/EN) when more than one language is on (`keyboard_layouts` in `shell.ini`). It also types into apps over text-input. The style lives in `qml/keyboard/QtQuick/VirtualKeyboard/Styles/mosaic` (derived from Qt's default style, GPL-3.0) and the layouts in `qml/keyboard/layouts`; install them as `/usr/share/mosaic/qml/QtQuick/VirtualKeyboard/Styles/mosaic` and `/usr/share/mosaic/keyboard/layouts`.
 - Lock screen: clock, date and an icon per app with its notification count; swipe up for the PIN pad, checked with PAM (`dist/pam.d/mosaic`). A short press of the power key locks; holding it drops the "deslize para baixo para desligar" curtain (logind). Power off only acts on the device (`eglfs`) or with `MOSAIC_ALLOW_POWER=1`, so a nested test never turns the desktop off.
-- The accent colour is shared by every app and changes live (`~/.config/mosaic/theme.ini`).
+- The accent colour is shared by every app and changes live (`~/.config/mosaic/theme.ini`); GTK / libadwaita apps follow it too (dark style and the nearest GNOME accent, through gsettings).
+- Alarms and calendar reminders ring even with their apps closed: the accent banner at the top, over the lock screen, with "adiar por" and "adiar" / "descartar" (reads `~/.config/mosaic/alarms.json` from Alarmes and `~/.local/share/mosaic/reminders.json` from Calendário).
+- Fullscreen apps (video, games) get the whole screen; swipe up from the bottom edge for the navigation bar. A playing video keeps the screen on (idle-inhibit).
+- Dialogs (file chooser, about…) closing return to their app, not to Start.
+- Wayland protocols for apps: xdg-shell, xdg-decoration, xdg-output, text-input (v2, and v3 for GTK), idle-inhibit and presentation-time when the installed QtWayland has them (wp_viewporter is not exposed to QML by QtWayland 6.11), linux-dmabuf, clipboard and drag and drop.
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
 Next: the built-in apps (Settings, Messaging, Phone, Music, Camera), then live tile updates over D-Bus.
+
+### Session
+
+`dist/mosaic-session` starts the shell on DRM/KMS. Once the compositor is up it exports `WAYLAND_DISPLAY=mosaic-0` and friends to D-Bus and systemd and starts `mosaic-session.target` (install `dist/systemd/mosaic-session.target` in `/usr/lib/systemd/user`), which brings up `graphical-session.target` and the XDG autostart entries; both stop when the shell exits. Portals use the GTK backend (`dist/mosaic-portals.conf`).
 
 The PIN is the user's password, so on the phone use a numeric password (as with other Linux phone shells).
 

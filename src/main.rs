@@ -1,12 +1,19 @@
 mod apps;
 mod bridge;
+mod bridge_schedule;
 mod bridge_system;
+mod calls;
+mod desktop_theme;
 mod keys;
 mod notifications;
+mod paths;
 mod polkit;
+mod schedule;
 mod session;
 mod sms;
 mod system;
+
+use std::path::Path;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
@@ -23,6 +30,11 @@ fn main() {
     if std::env::var_os("QT_VIRTUALKEYBOARD_STYLE").is_none() {
         // SAFETY: as above.
         unsafe { std::env::set_var("QT_VIRTUALKEYBOARD_STYLE", "mosaic") };
+    }
+    // ...and its Windows Phone layouts (qml/keyboard/layouts).
+    if std::env::var_os("QT_VIRTUALKEYBOARD_LAYOUT_PATH").is_none() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("QT_VIRTUALKEYBOARD_LAYOUT_PATH", layouts_path()) };
     }
     // A session started by greetd has no locale: Portuguese (Brazil) for the
     // shell's dates and the keyboard's first layout.
@@ -53,20 +65,25 @@ fn controls_path() -> String {
     if let Ok(p) = std::env::var("MOSAIC_QML_PATH") {
         return p;
     }
-    let dev = concat!(env!("CARGO_MANIFEST_DIR"), "/../mosaic-controls/qml");
-    if std::path::Path::new(dev).join("Mosaic/Controls/qmldir").exists() {
-        return dev.to_string();
-    }
-    "/usr/share/mosaic/qml".to_string()
+    let dev = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../mosaic-controls/qml"));
+    paths::resolve(dev, Path::new(INSTALLED_QML), "Mosaic/Controls/qmldir").display().to_string()
 }
 
 /// Import path holding the keyboard style (QtQuick/VirtualKeyboard/Styles/
-/// mosaic/style.qml): next to this crate in development, else the installed
-/// /usr/share/mosaic/qml.
+/// mosaic/style.qml).
 fn keyboard_path() -> String {
-    let dev = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/keyboard");
-    if std::path::Path::new(dev).join("QtQuick/VirtualKeyboard/Styles/mosaic/style.qml").exists() {
-        return dev.to_string();
-    }
-    "/usr/share/mosaic/qml".to_string()
+    let dev = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/qml/keyboard"));
+    paths::resolve(dev, Path::new(INSTALLED_QML), "QtQuick/VirtualKeyboard/Styles/mosaic/style.qml")
+        .display()
+        .to_string()
 }
+
+/// The keyboard layouts: one folder per language plus `fallback`.
+fn layouts_path() -> String {
+    let dev = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/qml/keyboard/layouts"));
+    paths::resolve(dev, Path::new("/usr/share/mosaic/keyboard/layouts"), "fallback/main.qml")
+        .display()
+        .to_string()
+}
+
+const INSTALLED_QML: &str = "/usr/share/mosaic/qml";

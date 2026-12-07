@@ -18,8 +18,23 @@ Item {
 
     function show(id, a, s, b, i) {
         nid = id; app = a; summary = s; body = b; icon = i
+        // A banner swiped away earlier comes back from the top, not from the side.
+        banner.animateX = false
+        banner.restX = 0
+        banner.animateX = true
         shown = true
         hide.restart()
+    }
+    // Swiped right: slide out to the side, then hide.
+    function flingAway() {
+        banner.restX = banner.width
+        hide.stop()
+        gone.restart()
+    }
+    Timer {
+        id: gone
+        interval: Theme.durationNormal
+        onTriggered: { toast.shown = false; toast.dismissed(toast.nid) }
     }
 
     height: banner.height
@@ -33,8 +48,15 @@ Item {
         height: Math.max(64, col.height + 20)
         color: Theme.chromeLight
         y: toast.shown ? 0 : -height - 4
-        x: drag.active ? Math.max(0, drag.translation.x) : 0
+        // Where the banner rests when no finger holds it.
+        property real restX: 0
+        property bool animateX: true
+        x: drag.active ? Math.max(0, drag.translation.x) : restX
         Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
+        Behavior on x {
+            enabled: banner.animateX && !drag.active
+            NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic }
+        }
 
         Rectangle {
             id: iconBox
@@ -83,11 +105,16 @@ Item {
         DragHandler {
             id: drag
             target: null
-            onActiveChanged: if (!active) {
-                if (translation.x > banner.width * 0.3 || translation.y < -20) {
+            // While held it stays; let go and it leaves (or comes back).
+            onActiveChanged: {
+                if (active) { hide.stop(); return }
+                if (translation.x > banner.width * 0.3) { toast.flingAway(); return }
+                if (translation.y < -20) {
                     toast.shown = false
                     toast.dismissed(toast.nid)
+                    return
                 }
+                hide.restart()
             }
         }
     }

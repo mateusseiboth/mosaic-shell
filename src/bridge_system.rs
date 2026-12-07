@@ -91,6 +91,9 @@ pub mod qobject {
         /// Where to save a new screenshot (~/Pictures/Screenshots/…png, folder created).
         #[qinvokable]
         fn screenshot_path(self: &Session) -> QString;
+        /// GTK / libadwaita apps: dark style and the accent nearest to `accent` ("#rrggbb").
+        #[qinvokable]
+        fn apply_desktop_theme(self: &Session, accent: &QString);
 
         #[qsignal]
         fn unlocked(self: Pin<&mut Session>);
@@ -334,7 +337,8 @@ impl qobject::Notifications {
     }
 
     fn publish(mut self: Pin<&mut Self>) {
-        let json = serde_json::to_string(&self.list).unwrap_or_else(|_| "[]".into());
+        let grouped = notifications::group_by_app(&self.list);
+        let json = serde_json::to_string(&grouped).unwrap_or_else(|_| "[]".into());
         let count = self.list.len() as i32;
         self.as_mut().set_json(QString::from(&json));
         self.as_mut().set_count(count);
@@ -411,6 +415,10 @@ impl qobject::Session {
     fn reboot(&self) {
         std::thread::spawn(crate::session::reboot);
     }
+    fn apply_desktop_theme(&self, accent: &QString) {
+        crate::desktop_theme::apply(&accent.to_string());
+    }
+
     fn screenshot_path(&self) -> QString {
         QString::from(&crate::session::screenshot_path())
     }

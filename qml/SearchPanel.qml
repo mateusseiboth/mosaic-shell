@@ -43,11 +43,13 @@ Rectangle {
         clip: true
         model: {
             if (!search.apps) return []
-            const q = box.text.trim().toLowerCase()
+            // Accent-insensitive, like the app list: "camera" finds "Câmera".
+            const plain = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            const q = plain(box.text.trim())
             const names = search.apps.names
             const out = []
             for (let i = 0; i < names.length; i++)
-                if (!q || names[i].toLowerCase().includes(q)) out.push(i)
+                if (!q || plain(names[i]).includes(q)) out.push(i)
             return out
         }
         delegate: Tilt {

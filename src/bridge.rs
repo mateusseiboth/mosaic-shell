@@ -159,7 +159,7 @@ impl qobject::AppModel {
         let icons: QStringList = list.iter().map(|a| QString::from(&a.icon)).collect();
         let glyphs: QStringList = list.iter().map(|a| QString::from(&a.glyph)).collect();
         let execs: QStringList = list.iter().map(|a| QString::from(&a.exec_name())).collect();
-        let recent: QStringList = apps::recent(&list, 3, 14).iter().map(|id| QString::from(id)).collect();
+        let recent: QStringList = apps::recent(&list, 3, 14).iter().map(QString::from).collect();
         self.as_mut().rust_mut().apps = list;
         self.as_mut().set_execs(execs);
         self.as_mut().set_recent(recent);

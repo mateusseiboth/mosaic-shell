@@ -1,0 +1,11 @@
+# ~/.config/systemd/user or /usr/lib/systemd/user/mosaic-session.target
+# Started by mosaic-session once the compositor is up: brings up the
+# graphical session (portals, user services that want a display) and the
+# XDG autostart entries (/etc/xdg/autostart, ~/.config/autostart).
+[Unit]
+Description=Mosaic phone session
+Documentation=https://github.com/mateusseiboth/mosaic-shell
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+Before=xdg-desktop-autostart.target

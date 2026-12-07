@@ -99,8 +99,10 @@ async fn managed_objects(c: &Connection, dest: &str, path: &str) -> zbus::Result
 }
 
 pub async fn read(c: Option<&Connection>) -> Status {
-    let mut s = Status::default();
-    s.brightness = read_backlight().map(|(cur, max, _)| cur as f64 / max as f64).unwrap_or(-1.0);
+    let mut s = Status {
+        brightness: read_backlight().map(|(cur, max, _)| cur as f64 / max as f64).unwrap_or(-1.0),
+        ..Status::default()
+    };
     if let Some(t) = torch() {
         s.torch_available = true;
         s.torch_on = fs::read_to_string(t.join("brightness")).ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0) > 0;

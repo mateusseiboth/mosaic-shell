@@ -9,8 +9,20 @@ Item {
     height: 26
 
     property var status        // SystemStatus
+    // Opaque, so Start's tiles never scroll under the icons; Main.qml blends
+    // it into the Action Center's grey while that is pulled down.
+    property color background: Theme.background
+    property bool clock24h: true
     property date now: new Date()
-    Timer { interval: 5000; running: true; repeat: true; onTriggered: bar.now = new Date() }
+    // Ticks on the minute, so the clock never lags behind.
+    Timer {
+        running: true
+        repeat: true
+        interval: 1000 * (60 - new Date().getSeconds())
+        onTriggered: { bar.now = new Date(); interval = 1000 * (60 - bar.now.getSeconds()) }
+    }
+
+    Rectangle { anchors.fill: parent; color: bar.background }
 
     Row {
         anchors.left: parent.left
@@ -134,7 +146,7 @@ Item {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: Qt.formatTime(bar.now, "HH:mm")
+            text: Qt.formatTime(bar.now, bar.clock24h ? "HH:mm" : "h:mm")
             color: Theme.foreground
             font.family: Theme.fontFamily
             font.pixelSize: 14

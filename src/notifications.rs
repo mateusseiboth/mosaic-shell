@@ -109,6 +109,19 @@ impl Server {
     async fn action_invoked(emitter: &SignalEmitter<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
 }
 
+/// The Action Center's order: notifications of one app together, the app
+/// with the newest notification first, newest first inside each app.
+/// `list` comes newest first.
+pub fn group_by_app(list: &[Notification]) -> Vec<Notification> {
+    let mut apps: Vec<&str> = Vec::new();
+    for n in list {
+        if !apps.contains(&n.app.as_str()) {
+            apps.push(&n.app);
+        }
+    }
+    apps.iter().flat_map(|app| list.iter().filter(move |n| n.app == *app).cloned()).collect()
+}
+
 /// Bodies may carry a little HTML (`<b>`, `<i>`, `<a>`): show plain text.
 fn strip_markup(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -153,5 +166,50 @@ async fn emit(conn: &Connection, r: Reply) {
     };
     if let Err(e) = result {
         eprintln!("mosaic-shell: notification signal failed: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(id: u32, app: &str) -> Notification {
+        Notification {
+            id,
+            app: app.into(),
+            icon: String::new(),
+            summary: String::new(),
+            body: String::new(),
+            desktop_entry: String::new(),
+            time: 0,
+            has_default_action: false,
+        }
+    }
+
+    fn ids(list: &[Notification]) -> Vec<u32> {
+        list.iter().map(|n| n.id).collect()
+    }
+
+    #[test]
+    fn group_by_app_keeps_each_app_together() {
+        // Newest first, two apps interleaved.
+        let list = [note(4, "Mensagens"), note(3, "Telefone"), note(2, "Mensagens"), note(1, "Telefone")];
+        assert_eq!(ids(&group_by_app(&list)), vec![4, 2, 3, 1]);
+    }
+
+    #[test]
+    fn group_by_app_orders_groups_by_their_newest_notification() {
+        let list = [note(5, "Email"), note(4, "Mensagens"), note(3, "Email"), note(2, "Telefone")];
+        assert_eq!(ids(&group_by_app(&list)), vec![5, 3, 4, 2]);
+    }
+
+    #[test]
+    fn group_by_app_leaves_an_empty_list_empty() {
+        assert!(group_by_app(&[]).is_empty());
+    }
+
+    #[test]
+    fn strip_markup_keeps_the_text_only() {
+        assert_eq!(strip_markup("<b>Ana</b> &amp; Rui"), "Ana & Rui");
     }
 }

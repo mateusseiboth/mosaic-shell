@@ -24,6 +24,7 @@ Rectangle {
             width: 64; height: 40; radius: 20
             color: "#33ffffff"
             opacity: ma.pressed ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
         }
         Item { id: holder; anchors.centerIn: parent; width: 22; height: 22 }
         MouseArea {
@@ -40,12 +41,7 @@ Rectangle {
         NavButton {
             onTapped: bar.back()
             onHeld: bar.backHeld()
-            Text {
-                anchors.centerIn: parent
-                text: "←"
-                color: Theme.foreground
-                font.pixelSize: 24
-            }
+            Icon { anchors.centerIn: parent; name: "arrow_left"; size: 22 }
         }
 
         // Start: our own mark (one wide and two small tiles), not a Microsoft logo.
@@ -61,21 +57,7 @@ Rectangle {
 
         NavButton {
             onTapped: bar.search()
-            Item {
-                anchors.fill: parent
-                Rectangle {
-                    width: 15; height: 15; radius: 7.5
-                    color: "transparent"
-                    border.color: Theme.foreground
-                    border.width: 2
-                }
-                Rectangle {
-                    x: 13; y: 15; width: 9; height: 2.5
-                    color: Theme.foreground
-                    rotation: 45
-                    transformOrigin: Item.Left
-                }
-            }
+            Icon { anchors.centerIn: parent; name: "search"; size: 22 }
         }
     }
 }

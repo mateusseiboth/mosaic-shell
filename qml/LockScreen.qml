@@ -13,23 +13,29 @@ Item {
     property bool locked: false
     property int battery: -1
     property bool charging: false
+    // Picture chosen in Configurações > Tela de bloqueio ("" = accent gradient).
+    property string background: ""
+    property bool showNotifications: true
 
     function showPin() { cover.slideTo(-height) }
     // For screenshots: the wrong-PIN state without asking PAM.
     function showRejected() { message.text = "PIN incorreto. Tente novamente."; shake.restart() }
 
     function lockNow() {
+        callOverride = false
         cover.y = 0
         pin.text = ""
         message.text = ""
         locked = true
     }
 
-    visible: locked
+    // A ringing call shows Telefone above the lock screen for a while.
+    property bool callOverride: false
+    visible: locked && !callOverride
     focus: locked
 
     // Swallow every touch while locked.
-    MouseArea { anchors.fill: parent; enabled: lock.locked }
+    MouseArea { anchors.fill: parent; enabled: lock.visible }
 
     // ---- PIN page, revealed as the cover slides up.
     Rectangle {
@@ -132,6 +138,14 @@ Item {
             GradientStop { position: 0.0; color: Qt.darker(Theme.accent, 1.6) }
             GradientStop { position: 1.0; color: Qt.darker(Theme.accent, 3.5) }
         }
+        Image {
+            anchors.fill: parent
+            visible: lock.background.length > 0
+            source: visible ? "file://" + lock.background : ""
+            sourceSize: Qt.size(lock.width * 2, lock.height * 2)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
 
         Column {
             anchors { left: parent.left; bottom: parent.bottom; leftMargin: Theme.pageMargin; bottomMargin: lock.height * 0.12 }
@@ -151,6 +165,7 @@ Item {
 
             // One icon per app with notifications, and how many.
             Row {
+                visible: lock.showNotifications
                 spacing: 18
                 Repeater {
                     model: {
