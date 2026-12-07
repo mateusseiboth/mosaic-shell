@@ -218,7 +218,9 @@ fn recolor_white(svg: &str) -> String {
 }
 
 /// Start `app` as a client of our compositor (`socket` = its WAYLAND_DISPLAY).
-pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
+/// `on_early_exit` runs if it dies within a few seconds with an error (not
+/// installed, crashed at start), so the shell can leave the splash.
+pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(format!("exec {}", app.exec))
@@ -244,8 +246,13 @@ pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
         .process_group(0)
         .spawn()?;
     // Reap it when it exits so it doesn't linger as a zombie.
+    let started = std::time::Instant::now();
     std::thread::spawn(move || {
-        let _ = child.wait();
+        let status = child.wait();
+        let failed = status.map(|s| !s.success()).unwrap_or(true);
+        if failed && started.elapsed() < std::time::Duration::from_secs(5) {
+            on_early_exit();
+        }
     });
     Ok(())
 }

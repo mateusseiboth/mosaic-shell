@@ -30,6 +30,9 @@ Flickable {
                         "files", "store", "software", "texteditor", "terminal", "ptyxis", "console"]
         const ids = apps.ids
         let order = []
+        // Mosaic's own apps first (e.g. our Settings over another desktop's).
+        for (let i = 0; i < ids.length; i++)
+            if (ids[i].startsWith("org.mosaic.")) order.push(i)
         for (const w of wanted)
             for (let i = 0; i < ids.length; i++)
                 if (ids[i].toLowerCase().includes(w) && !order.includes(i)) order.push(i)

@@ -32,13 +32,18 @@ pub mod qobject {
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
+
+        /// An app exited with an error right after launch.
+        #[qsignal]
+        fn launch_failed(self: Pin<&mut AppModel>, id: &QString);
     }
 
     impl cxx_qt::Initialize for AppModel {}
+    impl cxx_qt::Threading for AppModel {}
 }
 
 use core::pin::Pin;
-use cxx_qt::CxxQtType;
+use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 
 use crate::apps::{self, App};
@@ -62,7 +67,12 @@ impl cxx_qt::Initialize for qobject::AppModel {
 impl qobject::AppModel {
     fn launch(&self, index: i32, socket: &QString) -> bool {
         let Some(app) = self.apps.get(index as usize) else { return false };
-        match apps::launch(app, &socket.to_string()) {
+        let qt = self.qt_thread();
+        let id = app.id.clone();
+        let on_exit = Box::new(move || {
+            let _ = qt.queue(move |mut o| o.as_mut().launch_failed(&QString::from(&id)));
+        });
+        match apps::launch(app, &socket.to_string(), on_exit) {
             Ok(()) => true,
             Err(e) => {
                 eprintln!("mosaic-shell: failed to launch {}: {e}", app.id);
@@ -83,6 +93,12 @@ impl qobject::AppModel {
 
     fn refresh(mut self: Pin<&mut Self>) {
         let list = apps::discover();
+        // Unchanged: keep the tiles as they are (no rebuild, no flicker).
+        let same = list.len() == self.apps.len()
+            && list.iter().zip(self.apps.iter()).all(|(a, b)| a.id == b.id && a.name == b.name && a.icon == b.icon);
+        if same && !self.apps.is_empty() {
+            return;
+        }
         let ids: QStringList = list.iter().map(|a| QString::from(&a.id)).collect();
         let names: QStringList = list.iter().map(|a| QString::from(&a.name)).collect();
         let icons: QStringList = list.iter().map(|a| QString::from(&a.icon)).collect();

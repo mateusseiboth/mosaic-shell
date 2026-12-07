@@ -12,7 +12,14 @@ WaylandCompositor {
     id: comp
     socketName: "mosaic-0"
 
-    AppModel { id: apps }
+    AppModel {
+        id: apps
+        // Not installed or crashed at start: don't leave the splash up.
+        onLaunchFailed: (id) => {
+            console.info("mosaic-shell: app failed to start:", id)
+            if (shell.mode === "launching" && shell.pendingId === id) shell.goHome()
+        }
+    }
     SystemStatus { id: sysStatus }
     Session { id: session }
     Notifications {
@@ -134,6 +141,8 @@ WaylandCompositor {
                 }
 
                 function goHome() {
+                    // Apps may have been installed or removed meanwhile.
+                    apps.refresh()
                     if (mode === "home") { pages.toStart(); return }
                     mode = "home"
                     pendingId = ""
