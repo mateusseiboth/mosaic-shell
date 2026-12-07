@@ -1,6 +1,16 @@
 #!/bin/sh
 # Starts the Mosaic shell straight on DRM/KMS; installed as
 # /usr/local/bin/mosaic-session and listed in /usr/share/wayland-sessions.
+# The screen may have been left off (backlight 0) by a session that ended
+# with it off: turn it back on (logind lets the active session do it).
+for bl in /sys/class/backlight/*; do
+    [ -r "$bl/brightness" ] || continue
+    if [ "$(cat "$bl/brightness")" = "0" ]; then
+        max=$(cat "$bl/max_brightness")
+        busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto \
+            org.freedesktop.login1.Session SetBrightness ssu backlight "${bl##*/}" $((max / 3)) 2>/dev/null
+    fi
+done
 export QT_QPA_PLATFORM=eglfs
 export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
 export QT_QPA_EGLFS_ALWAYSSET_MODE=1
