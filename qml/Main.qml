@@ -76,7 +76,7 @@ WaylandCompositor {
         sizeFollowsWindow: true
         // Clients draw at the screen's density (3 on a 1080x2400 phone at
         // 2.5x), and the compositor scales their buffers down: sharp text.
-        scaleFactor: Math.max(1, Math.ceil(win.screen ? win.screen.devicePixelRatio : 1))
+        scaleFactor: shell.outputScale
         window: Window {
             id: win
             // lisa: 1080x2400 at scale 2.5 = 432x960 logical.
@@ -90,6 +90,15 @@ WaylandCompositor {
             Item {
                 id: shell
                 anchors.fill: parent
+
+                // Apps draw at an integer scale (3 at 2.5x), and QtWayland sizes
+                // their items for that scale: an app window comes out
+                // outputScale/devicePixelRatio (1.2x) too big. Window items are
+                // scaled back by surfaceScale; being an item transform, touches
+                // map correctly too.
+                readonly property real dpr: win.screen ? win.screen.devicePixelRatio : 1
+                readonly property int outputScale: Math.max(1, Math.ceil(dpr))
+                readonly property real surfaceScale: dpr / outputScale
 
                 // "home" (Start/app list), "launching" (splash), "app", "switcher".
                 property string mode: "home"
@@ -265,10 +274,14 @@ WaylandCompositor {
                             visible: shown || card
 
                             // As a switcher card: shrunk, side by side, centred on `offset`.
-                            x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width / 2 : 0
-                            y: card && index === switcher.closing ? switcher.closingY : 0
-                            scale: card ? switcher.cardScale : 1
-                            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            // Visual scale: the fix-up for the app's integer scale, times
+                            // the card size in the switcher. Origin top-left; x/y centre it.
+                            property real cardFactor: card ? switcher.cardScale : 1
+                            Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            readonly property real visualScale: shell.surfaceScale * cardFactor
+                            x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
+                            y: (card ? (appArea.height - height * visualScale) / 2 : 0)
+                               + (card && index === switcher.closing ? switcher.closingY : 0)
 
                             // Above the card: app icon and name, close button on the right.
                             // (Drawn at 1/cardScale so it reads at normal size.)
@@ -310,12 +323,15 @@ WaylandCompositor {
                             onShownChanged: if (shown) { enter.restart(); takeFocus() }
 
                             // Turnstile in: swing in around the left edge.
-                            transform: Rotation {
-                                id: swing
-                                origin.x: 0
-                                origin.y: surf.height / 2
-                                axis { x: 0; y: 1; z: 0 }
-                            }
+                            transform: [
+                                Scale { origin.x: 0; origin.y: 0; xScale: surf.visualScale; yScale: surf.visualScale },
+                                Rotation {
+                                    id: swing
+                                    origin.x: 0
+                                    origin.y: surf.height * surf.visualScale / 2
+                                    axis { x: 0; y: 1; z: 0 }
+                                }
+                            ]
                             NumberAnimation {
                                 id: enter
                                 target: swing; property: "angle"
