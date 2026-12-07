@@ -8,6 +8,7 @@ mod keys;
 mod notifications;
 mod paths;
 mod polkit;
+mod power_profile;
 mod schedule;
 mod session;
 mod sms;

@@ -29,6 +29,8 @@ pub mod qobject {
         #[qproperty(bool, no_sim)]
         #[qproperty(bool, torch_available)]
         #[qproperty(bool, torch_on)]
+        #[qproperty(bool, saver_available)]
+        #[qproperty(bool, battery_saver_on)]
         type SystemStatus = super::SystemStatusRust;
 
         #[qinvokable]
@@ -52,6 +54,9 @@ pub mod qobject {
         /// Screen on/off: backlight to 0 and back to where it was.
         #[qinvokable]
         fn set_screen(self: &SystemStatus, on: bool);
+        /// Battery saver (power-profiles-daemon's power-saver profile).
+        #[qinvokable]
+        fn set_battery_saver(self: &SystemStatus, on: bool);
 
         #[qobject]
         #[qml_element]
@@ -192,6 +197,8 @@ pub struct SystemStatusRust {
     no_sim: bool,
     torch_available: bool,
     torch_on: bool,
+    saver_available: bool,
+    battery_saver_on: bool,
     commands: Option<Sender<Command>>,
 }
 
@@ -243,6 +250,8 @@ impl qobject::SystemStatus {
         self.as_mut().set_no_sim(s.no_sim);
         self.as_mut().set_torch_available(s.torch_available);
         self.as_mut().set_torch_on(s.torch_on);
+        self.as_mut().set_saver_available(s.saver_available);
+        self.as_mut().set_battery_saver_on(s.battery_saver);
     }
 
     fn send(&self, cmd: Command) {
@@ -279,6 +288,10 @@ impl qobject::SystemStatus {
     }
     fn set_screen(&self, on: bool) {
         self.send(Command::Screen(on));
+    }
+
+    fn set_battery_saver(&self, on: bool) {
+        self.send(Command::BatterySaver(on));
     }
 }
 

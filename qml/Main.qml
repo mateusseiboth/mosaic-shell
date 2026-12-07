@@ -64,6 +64,9 @@ WaylandCompositor {
         // Keyboard languages turned on in Settings ("pt_BR,en_US"); none = the system's.
         property var keyboardLayouts: []
         onKeyboardLayoutsChanged: VirtualKeyboardSettings.activeLocales = keyboardLayouts
+        // Word suggestions come from the default (Hunspell) input method.
+        property bool keyboardPrediction: true
+        onKeyboardPredictionChanged: VirtualKeyboardSettings.defaultInputMethodDisabled = !keyboardPrediction
         // Action Center quick actions, in order; empty = the default set.
         property var quickActions: []
         property bool rotationLock: false
@@ -106,6 +109,7 @@ WaylandCompositor {
             screenTimeout = num("screen_timeout", 60)
             quiet = bool("quiet", false)
             setList("keyboardLayouts", list("keyboard_layouts"))
+            keyboardPrediction = bool("keyboard_prediction", true)
             setList("quickActions", list("quick_actions"))
             rotationLock = bool("rotation_lock", false)
             startColumns = num("start_columns", 4) === 6 ? 6 : 4
