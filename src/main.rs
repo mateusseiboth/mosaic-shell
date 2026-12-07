@@ -17,6 +17,17 @@ fn main() {
         // SAFETY: as above.
         unsafe { std::env::set_var("QT_IM_MODULE", "qtvirtualkeyboard") };
     }
+    // Windows Phone style keyboard (qml/keyboard/.../Styles/mosaic).
+    if std::env::var_os("QT_VIRTUALKEYBOARD_STYLE").is_none() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("QT_VIRTUALKEYBOARD_STYLE", "mosaic") };
+    }
+    // A session started by greetd has no locale: Portuguese (Brazil) for the
+    // shell's dates and the keyboard's first layout.
+    if std::env::var("LANG").map(|l| l.is_empty() || l == "C" || l == "POSIX").unwrap_or(true) {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("LANG", "pt_BR.UTF-8") };
+    }
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
 
@@ -25,6 +36,7 @@ fn main() {
     }
     if let Some(mut engine) = engine.as_mut() {
         engine.as_mut().add_import_path(&QString::from(controls_path().as_str()));
+        engine.as_mut().add_import_path(&QString::from(keyboard_path().as_str()));
         engine.load(&QUrl::from("qrc:/qt/qml/Mosaic/Shell/qml/Main.qml"));
     }
     if let Some(app) = app.as_mut() {
@@ -41,6 +53,17 @@ fn controls_path() -> String {
     }
     let dev = concat!(env!("CARGO_MANIFEST_DIR"), "/../mosaic-controls/qml");
     if std::path::Path::new(dev).join("Mosaic/Controls/qmldir").exists() {
+        return dev.to_string();
+    }
+    "/usr/share/mosaic/qml".to_string()
+}
+
+/// Import path holding the keyboard style (QtQuick/VirtualKeyboard/Styles/
+/// mosaic/style.qml): next to this crate in development, else the installed
+/// /usr/share/mosaic/qml.
+fn keyboard_path() -> String {
+    let dev = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/keyboard");
+    if std::path::Path::new(dev).join("QtQuick/VirtualKeyboard/Styles/mosaic/style.qml").exists() {
         return dev.to_string();
     }
     "/usr/share/mosaic/qml".to_string()
