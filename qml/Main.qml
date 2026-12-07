@@ -329,7 +329,12 @@ WaylandCompositor {
                             height: realSize.height
                             property real cardFactor: card ? switcher.cardScale : 1
                             Behavior on cardFactor { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                            readonly property real visualScale: cardFactor / design.k
+                            // An app that won't get smaller than the app area (minimum
+                            // size, e.g. LocalSend's 400 px) is scaled down to fit.
+                            readonly property real fit: Math.min(1,
+                                shell.clientSize().width / Math.max(1, realSize.width),
+                                shell.clientSize().height / Math.max(1, realSize.height))
+                            readonly property real visualScale: cardFactor * fit / design.k
                             x: card ? appArea.width / 2 + (index - switcher.offset) * switcher.spacing - width * visualScale / 2 : 0
                             y: (card ? (appArea.height - height * visualScale) / 2 : 0)
                                + (card && index === switcher.closing ? switcher.closingY : 0)
