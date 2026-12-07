@@ -82,7 +82,9 @@ WaylandCompositor {
                     const id = apps.ids[appIndex]
                     const exe = apps.execs[appIndex]
                     for (let i = 0; i < windows.count; i++) {
-                        const appId = windows.get(i).toplevel.appId
+                        const tl = windows.get(i).toplevel
+                        if (!tl) continue
+                        const appId = tl.appId
                         if (appId === id || (exe && appId === exe)) { pages.toStart(); showWindow(i); return }
                     }
 
@@ -192,8 +194,10 @@ WaylandCompositor {
 
                     // Apps shrink while the keyboard is up, so the text field stays visible.
                     onHeightChanged: {
-                        for (let i = 0; i < windows.count; i++)
-                            windows.get(i).toplevel.sendMaximized(Qt.size(width, height))
+                        for (let i = 0; i < windows.count; i++) {
+                            const tl = windows.get(i).toplevel
+                            if (tl) tl.sendMaximized(Qt.size(width, height))
+                        }
                     }
 
                     // Task switcher state. `offset` is the (fractional) index of
@@ -538,29 +542,36 @@ WaylandCompositor {
                     onPowerOff: session.powerOff()
                 }
 
-                // Power key: a short press locks, holding it drops the power-off
-                // curtain. Held keys auto-repeat, so "held" = repeats for ~1 s.
-                QtObject {
-                    id: power
-                    property real since: 0
-                    property bool longFired: false
-                    function pressed() {
-                        const now = Date.now()
-                        if (!release.running) { since = now; longFired = false }
-                        release.restart()
-                        if (!longFired && now - since > 900) { longFired = true; curtain.show() }
+                // Power key: a short press locks, holding it ~1 s drops the
+                // power-off curtain. Read from evdev on the phone (HardwareKeys);
+                // on a desktop the Shortcuts below stand in.
+                HardwareKeys {
+                    id: hwKeys
+                    onPower: (down) => {
+                        if (down) powerHold.restart()
+                        else if (powerHold.running) {
+                            powerHold.stop()
+                            if (!curtain.shown) lockScreen.lockNow()
+                        }
                     }
+                    onVolumeUp: volume.step(5)
+                    onVolumeDown: volume.step(-5)
                 }
                 Timer {
-                    id: release
-                    interval: 350
-                    onTriggered: if (!power.longFired && !curtain.shown) lockScreen.lockNow()
+                    id: powerHold
+                    interval: 900
+                    onTriggered: curtain.show()
                 }
-                Shortcut { sequence: Qt.Key_PowerOff; context: Qt.ApplicationShortcut; onActivated: power.pressed() }
+                Shortcut {
+                    enabled: !hwKeys.available
+                    sequence: Qt.Key_PowerOff
+                    context: Qt.ApplicationShortcut
+                    onActivated: lockScreen.lockNow()
+                }
 
                 // Hardware keys reach the shell before any app.
-                Shortcut { sequence: "VolumeUp"; context: Qt.ApplicationShortcut; onActivated: volume.step(5) }
-                Shortcut { sequence: "VolumeDown"; context: Qt.ApplicationShortcut; onActivated: volume.step(-5) }
+                Shortcut { enabled: !hwKeys.available; sequence: "VolumeUp"; context: Qt.ApplicationShortcut; onActivated: volume.step(5) }
+                Shortcut { enabled: !hwKeys.available; sequence: "VolumeDown"; context: Qt.ApplicationShortcut; onActivated: volume.step(-5) }
 
                 NavBar {
                     id: nav

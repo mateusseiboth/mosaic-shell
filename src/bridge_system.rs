@@ -86,6 +86,26 @@ pub mod qobject {
     impl cxx_qt::Threading for Session {}
     impl cxx_qt::Initialize for Session {}
 
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        /// True when at least one button device could be opened.
+        #[qproperty(bool, available)]
+        type HardwareKeys = super::HardwareKeysRust;
+
+        /// Power key went down (true) or up (false).
+        #[qsignal]
+        fn power(self: Pin<&mut HardwareKeys>, down: bool);
+        #[qsignal]
+        fn volume_up(self: Pin<&mut HardwareKeys>);
+        #[qsignal]
+        fn volume_down(self: Pin<&mut HardwareKeys>);
+    }
+
+    impl cxx_qt::Threading for HardwareKeys {}
+    impl cxx_qt::Initialize for HardwareKeys {}
+
     impl cxx_qt::Threading for SystemStatus {}
     impl cxx_qt::Initialize for SystemStatus {}
     impl cxx_qt::Threading for Notifications {}
@@ -321,5 +341,29 @@ impl qobject::Session {
 
     fn power_off(&self) {
         std::thread::spawn(crate::session::power_off);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HardwareKeys: power and volume buttons straight from evdev
+
+#[derive(Default)]
+pub struct HardwareKeysRust {
+    available: bool,
+}
+
+impl cxx_qt::Initialize for qobject::HardwareKeys {
+    fn initialize(self: Pin<&mut Self>) {
+        use crate::keys::{KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
+        let qt = self.qt_thread();
+        let opened = crate::keys::watch(Box::new(move |code, down| {
+            let _ = qt.queue(move |mut o| match (code, down) {
+                (KEY_POWER, d) => o.as_mut().power(d),
+                (KEY_VOLUMEUP, true) => o.as_mut().volume_up(),
+                (KEY_VOLUMEDOWN, true) => o.as_mut().volume_down(),
+                _ => {}
+            });
+        }));
+        self.set_available(opened > 0);
     }
 }

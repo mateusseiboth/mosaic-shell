@@ -1,6 +1,7 @@
 mod apps;
 mod bridge;
 mod bridge_system;
+mod keys;
 mod notifications;
 mod session;
 mod system;

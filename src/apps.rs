@@ -234,6 +234,9 @@ pub fn launch(app: &App, socket: &str) -> std::io::Result<()> {
         .env_remove("QT_SCALE_FACTOR")
         // Apps use the shell's keyboard through text-input, not one of their own.
         .env_remove("QT_IM_MODULE")
+        // Server-side setting (the same variable name exists on the client
+        // side, where "linux-dmabuf-v1" is not a valid choice).
+        .env_remove("QT_WAYLAND_CLIENT_BUFFER_INTEGRATION")
         .env_remove("QT_QPA_EGLFS_INTEGRATION")
         .env_remove("QT_QPA_EGLFS_ALWAYSSET_MODE")
         .env_remove("QT_QPA_EGLFS_KMS_CONFIG")
