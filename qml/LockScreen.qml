@@ -11,6 +11,8 @@ Item {
     property var notifications    // Notifications
     property var iconFor: (id) => ""
     property bool locked: false
+    property int battery: -1
+    property bool charging: false
 
     function showPin() { cover.slideTo(-height) }
     // For screenshots: the wrong-PIN state without asking PAM.
@@ -136,6 +138,16 @@ Item {
             spacing: 14
 
             LockClock {}
+
+            // Charging state, and the level when it's getting low.
+            Text {
+                visible: lock.battery >= 0 && (lock.charging || lock.battery <= 20)
+                leftPadding: 4
+                text: (lock.charging ? "Carregando · " : "Bateria fraca · ") + lock.battery + "%"
+                color: Theme.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontNormal
+            }
 
             // One icon per app with notifications, and how many.
             Row {

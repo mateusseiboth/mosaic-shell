@@ -58,8 +58,34 @@ pub fn power_allowed() -> bool {
 }
 
 pub fn power_off() {
+    logind("PowerOff");
+}
+
+pub fn reboot() {
+    logind("Reboot");
+}
+
+/// ~/Pictures/Screenshots/Captura de tela_<date>_<time>.png (XDG pictures dir when set).
+pub fn screenshot_path() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let pictures = std::fs::read_to_string(format!("{home}/.config/user-dirs.dirs"))
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("XDG_PICTURES_DIR="))
+                .map(|v| v.trim_matches('"').replace("$HOME", &home))
+        })
+        .unwrap_or_else(|| format!("{home}/Pictures"));
+    let dir = format!("{pictures}/Screenshots");
+    let _ = std::fs::create_dir_all(&dir);
+    let now = std::process::Command::new("date").arg("+%Y-%m-%d_%H-%M-%S").output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    format!("{dir}/Captura de tela_{now}.png")
+}
+
+fn logind(method: &str) {
     if !power_allowed() {
-        eprintln!("mosaic-shell: power off requested (not allowed here; set MOSAIC_ALLOW_POWER=1)");
+        eprintln!("mosaic-shell: {method} requested (not allowed here; set MOSAIC_ALLOW_POWER=1)");
         return;
     }
     let result: zbus::Result<()> = zbus::block_on(async {
@@ -68,13 +94,13 @@ pub fn power_off() {
             Some("org.freedesktop.login1"),
             "/org/freedesktop/login1",
             Some("org.freedesktop.login1.Manager"),
-            "PowerOff",
+            method,
             &(true,),
         )
         .await?;
         Ok(())
     });
     if let Err(e) = result {
-        eprintln!("mosaic-shell: power off failed: {e}");
+        eprintln!("mosaic-shell: {method} failed: {e}");
     }
 }

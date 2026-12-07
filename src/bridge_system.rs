@@ -26,6 +26,9 @@ pub mod qobject {
         #[qproperty(f64, brightness)]
         #[qproperty(i32, volume)]
         #[qproperty(bool, muted)]
+        #[qproperty(bool, no_sim)]
+        #[qproperty(bool, torch_available)]
+        #[qproperty(bool, torch_on)]
         type SystemStatus = super::SystemStatusRust;
 
         #[qinvokable]
@@ -42,6 +45,10 @@ pub mod qobject {
         fn set_volume_level(self: &SystemStatus, value: f64);
         #[qinvokable]
         fn set_mute(self: &SystemStatus, on: bool);
+        #[qinvokable]
+        fn set_torch(self: &SystemStatus, on: bool);
+        #[qinvokable]
+        fn set_mobile_data(self: &SystemStatus, on: bool);
         /// Screen on/off: backlight to 0 and back to where it was.
         #[qinvokable]
         fn set_screen(self: &SystemStatus, on: bool);
@@ -79,6 +86,11 @@ pub mod qobject {
         fn unlock(self: Pin<&mut Session>, secret: &QString);
         #[qinvokable]
         fn power_off(self: &Session);
+        #[qinvokable]
+        fn reboot(self: &Session);
+        /// Where to save a new screenshot (~/Pictures/Screenshots/…png, folder created).
+        #[qinvokable]
+        fn screenshot_path(self: &Session) -> QString;
 
         #[qsignal]
         fn unlocked(self: Pin<&mut Session>);
@@ -146,6 +158,9 @@ pub struct SystemStatusRust {
     brightness: f64,
     volume: i32,
     muted: bool,
+    no_sim: bool,
+    torch_available: bool,
+    torch_on: bool,
     commands: Option<Sender<Command>>,
 }
 
@@ -194,6 +209,9 @@ impl qobject::SystemStatus {
         self.as_mut().set_brightness(s.brightness);
         self.as_mut().set_volume(s.volume);
         self.as_mut().set_muted(s.muted);
+        self.as_mut().set_no_sim(s.no_sim);
+        self.as_mut().set_torch_available(s.torch_available);
+        self.as_mut().set_torch_on(s.torch_on);
     }
 
     fn send(&self, cmd: Command) {
@@ -221,6 +239,12 @@ impl qobject::SystemStatus {
     }
     fn set_mute(&self, on: bool) {
         self.send(Command::Mute(on));
+    }
+    fn set_torch(&self, on: bool) {
+        self.send(Command::Torch(on));
+    }
+    fn set_mobile_data(&self, on: bool) {
+        self.send(Command::MobileData(on));
     }
     fn set_screen(&self, on: bool) {
         self.send(Command::Screen(on));
@@ -355,6 +379,12 @@ impl qobject::Session {
 
     fn power_off(&self) {
         std::thread::spawn(crate::session::power_off);
+    }
+    fn reboot(&self) {
+        std::thread::spawn(crate::session::reboot);
+    }
+    fn screenshot_path(&self) -> QString {
+        QString::from(&crate::session::screenshot_path())
     }
 }
 

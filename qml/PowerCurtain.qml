@@ -9,6 +9,8 @@ Item {
 
     property bool shown: false
     signal powerOff()
+    signal restart()
+    signal logout()
 
     function show() {
         sheet.y = -height + peek
@@ -82,6 +84,43 @@ Item {
                     settle.to = -curtain.height + curtain.peek
                     settle.restart()
                     cancel.restart()
+                }
+            }
+        }
+    }
+
+    // Under the curtain: restart, or leave the session (back to the login screen).
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.pageMargin * 2
+        spacing: Theme.pageMargin
+        visible: sheet.y < -curtain.height * 0.5
+        Repeater {
+            model: [["reiniciar", "arrow_rotate_clockwise"], ["sair", "arrow_left"]]
+            delegate: Tilt {
+                id: opt
+                required property var modelData
+                width: 120; height: 96
+                onClicked: { curtain.hide(); if (opt.modelData[0] === "reiniciar") curtain.restart(); else curtain.logout() }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 52; height: 52; radius: 26
+                        color: "transparent"
+                        border.color: Theme.foreground
+                        border.width: 2
+                        Icon { anchors.centerIn: parent; name: opt.modelData[1]; size: 24 }
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: opt.modelData[0]
+                        color: Theme.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontNormal
+                    }
                 }
             }
         }

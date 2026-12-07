@@ -20,7 +20,7 @@ Item {
 
         // Cellular: five rising bars, the empty ones dim.
         Row {
-            visible: bar.status && bar.status.cellStrength >= 0
+            visible: bar.status && bar.status.cellStrength >= 0 && !bar.status.noSim
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1.5
             readonly property int level: bar.status ? Math.ceil(bar.status.cellStrength / 20) : 0
@@ -36,7 +36,15 @@ Item {
             }
         }
         Text {
-            visible: bar.status && bar.status.cellTech.length > 0
+            visible: bar.status && bar.status.noSim
+            anchors.verticalCenter: parent.verticalCenter
+            text: "sem SIM"
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: 11
+        }
+        Text {
+            visible: bar.status && bar.status.cellTech.length > 0 && !bar.status.noSim
             anchors.verticalCenter: parent.verticalCenter
             text: bar.status ? bar.status.cellTech : ""
             color: Theme.foreground

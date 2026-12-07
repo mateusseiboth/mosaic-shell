@@ -1,6 +1,7 @@
 import QtQuick
 import Mosaic.Controls
 import QtQuick.Window
+import QtCore
 import QtQuick.VirtualKeyboard
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
@@ -22,10 +23,42 @@ WaylandCompositor {
     }
     SystemStatus { id: sysStatus }
     Session { id: session }
+
+    // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini
+    //   screen_timeout = seconds before the screen turns off (0 = never)
+    //   quiet          = do not disturb (no toasts)
+    // Re-read every few seconds so a change made in Settings applies at once.
+    QtObject {
+        id: prefs
+        readonly property string url: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mosaic/shell.ini"
+        property int screenTimeout: 60
+        property bool quiet: false
+        function read() {
+            const x = new XMLHttpRequest()
+            try { x.open("GET", url, false); x.send() } catch (e) { return }
+            const t = x.responseText || ""
+            const m = /screen_timeout=(\d+)/.exec(t)
+            if (m) screenTimeout = parseInt(m[1])
+            const q = /quiet=(true|false)/.exec(t)
+            if (q) quiet = q[1] === "true"
+        }
+        function write() {
+            store.screen_timeout = screenTimeout
+            store.quiet = quiet
+            store.sync()
+        }
+        property Settings store: Settings {
+            location: prefs.url
+            category: "shell"
+            property int screen_timeout: 60
+            property bool quiet: false
+        }
+        property Timer poll: Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: prefs.read() }
+    }
     Notifications {
         id: notes
         onArrived: (id, app, summary, body, icon) => {
-            if (actionCenter.isOpen) return
+            if (actionCenter.isOpen || prefs.quiet) return
             const n = JSON.parse(json).find(x => x.id === id)
             toast.show(id, app, summary, body, (n && shell.iconFor(n.desktop_entry)) || icon)
         }
@@ -641,6 +674,8 @@ WaylandCompositor {
                     onOpenApp: (id) => shell.launchById(id)
                     onToggleRotationLock: rotationLocked = !rotationLocked
                     onLockRequested: lockScreen.lockNow()
+                    quiet: prefs.quiet
+                    onToggleQuiet: { prefs.quiet = !prefs.quiet; prefs.write() }
                 }
 
                 Toast {
@@ -686,6 +721,8 @@ WaylandCompositor {
                     session: session
                     notifications: notes
                     iconFor: (id) => shell.iconFor(id)
+                    battery: sysStatus.battery
+                    charging: sysStatus.charging
                 }
 
                 PowerCurtain {
@@ -693,6 +730,55 @@ WaylandCompositor {
                     anchors.fill: parent
                     z: 110
                     onPowerOff: session.powerOff()
+                    onRestart: session.reboot()
+                    // Leaving the shell ends the session: greetd shows the login screen.
+                    onLogout: Qt.quit()
+                }
+
+                // ---- Screenshot: power + volume down (either order). Saved to
+                // ~/Pictures/Screenshots; the screen flashes and a toast confirms.
+                QtObject {
+                    id: shot
+                    property real volDownAt: 0
+                    function take() {
+                        powerHold.stop()
+                        const path = session.screenshotPath()
+                        flash.restart()
+                        win.contentItem.grabToImage(r => {
+                            if (r.saveToFile(path))
+                                toast.show(0, "Capturas de tela", "Captura de tela salva", path.split("/").pop(), Theme.iconSource("image"))
+                        })
+                    }
+                }
+                Rectangle {
+                    id: flashLayer
+                    anchors.fill: parent
+                    z: 250
+                    color: "white"
+                    opacity: 0
+                    visible: opacity > 0
+                    SequentialAnimation on opacity {
+                        id: flash
+                        running: false
+                        NumberAnimation { to: 0.8; duration: 60 }
+                        NumberAnimation { to: 0; duration: 260 }
+                    }
+                }
+
+                // ---- Low battery: warn once at 20% and once at 10% while discharging.
+                Connections {
+                    target: sysStatus
+                    property int last: 101
+                    function onBatteryChanged() {
+                        const b = sysStatus.battery
+                        if (b < 0) return
+                        if (!sysStatus.charging && !prefs.quiet) {
+                            for (const level of [20, 10])
+                                if (b <= level && last > level)
+                                    toast.show(0, "Bateria", "Bateria fraca", b + "% restante. Conecte o carregador.", Theme.iconSource("battery_10"))
+                        }
+                        last = b
+                    }
                 }
 
                 // Power key: a short press locks, holding it ~1 s drops the
@@ -703,6 +789,7 @@ WaylandCompositor {
                     onPower: (down) => {
                         if (down) {
                             if (screen.off) { screen.wake(); return }
+                            if (Date.now() - shot.volDownAt < 600) { shot.take(); return }
                             powerHold.restart()
                         } else if (powerHold.running) {
                             powerHold.stop()
@@ -712,7 +799,12 @@ WaylandCompositor {
                     }
                     onActivity: if (!screen.off) idle.restart()
                     onVolumeUp: volume.step(5)
-                    onVolumeDown: volume.step(-5)
+                    onVolumeDown: {
+                        // Holding power: that's the screenshot chord, not volume.
+                        if (powerHold.running) { shot.take(); return }
+                        shot.volDownAt = Date.now()
+                        volume.step(-5)
+                    }
                 }
                 // Screen off = backlight at 0 and a black layer that swallows
                 // touches. Turns off after a minute without input.
@@ -732,8 +824,8 @@ WaylandCompositor {
                 }
                 Timer {
                     id: idle
-                    interval: 60000
-                    running: !screen.off && hwKeys.available
+                    interval: Math.max(5, prefs.screenTimeout) * 1000
+                    running: !screen.off && hwKeys.available && prefs.screenTimeout > 0
                     onTriggered: if (!curtain.shown) screen.sleep()
                 }
                 Rectangle {

@@ -18,6 +18,9 @@ Item {
     signal openApp(string desktopEntry)
     signal toggleRotationLock()
     signal lockRequested()
+    // Do not disturb: no toasts (the shell owns the flag).
+    property bool quiet: false
+    signal toggleQuiet()
     property bool rotationLocked: false
     // Maps a desktop id to an icon URL (the shell knows the installed apps).
     property var iconFor: (id) => ""
@@ -326,7 +329,14 @@ Item {
           on: () => false, available: () => true,
           toggle: () => { ac.close(); ac.openApp("camera") } },
         { icon: "flashlight", label: "Lanterna",
-          on: () => false, available: () => false, toggle: () => {} },
+          on: () => !!(status && status.torchOn), available: () => !!(status && status.torchAvailable),
+          toggle: () => status.setTorch(!status.torchOn) },
+        { icon: "cellular", label: "Dados celulares",
+          on: () => !!(status && status.wwanEnabled), available: () => !!(status && status.cellStrength >= 0),
+          toggle: () => status.setMobileData(!status.wwanEnabled) },
+        { icon: "alert", label: "Não perturbe",
+          on: () => ac.quiet, available: () => true,
+          toggle: () => ac.toggleQuiet() },
         { icon: "location", label: "Localização",
           on: () => false, available: () => false, toggle: () => {} },
         { icon: "hotspot", label: "Hotspot",

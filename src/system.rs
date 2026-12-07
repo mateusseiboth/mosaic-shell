@@ -29,6 +29,11 @@ pub struct Status {
     /// Default PipeWire sink, 0-100; -1 when unknown.
     pub volume: i32,
     pub muted: bool,
+    /// A modem is present but has no SIM card.
+    pub no_sim: bool,
+    /// Torch LED (/sys/class/leds/*torch*|*flash*) present / lit.
+    pub torch_available: bool,
+    pub torch_on: bool,
 }
 
 impl Default for Status {
@@ -47,6 +52,9 @@ impl Default for Status {
             brightness: -1.0,
             volume: -1,
             muted: false,
+            no_sim: false,
+            torch_available: false,
+            torch_on: false,
         }
     }
 }
@@ -61,6 +69,9 @@ pub enum Command {
     /// Absolute 0.0-1.0.
     Volume(f64),
     Mute(bool),
+    Torch(bool),
+    /// Mobile data (NetworkManager's WWAN switch).
+    MobileData(bool),
     /// Screen off (backlight 0, remembering the level) or back on.
     Screen(bool),
 }
@@ -90,6 +101,10 @@ async fn managed_objects(c: &Connection, dest: &str, path: &str) -> zbus::Result
 pub async fn read(c: Option<&Connection>) -> Status {
     let mut s = Status::default();
     s.brightness = read_backlight().map(|(cur, max, _)| cur as f64 / max as f64).unwrap_or(-1.0);
+    if let Some(t) = torch() {
+        s.torch_available = true;
+        s.torch_on = fs::read_to_string(t.join("brightness")).ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0) > 0;
+    }
     if let Some((v, m)) = read_volume() {
         s.volume = v;
         s.muted = m;
@@ -145,6 +160,7 @@ pub async fn read(c: Option<&Connection>) -> Status {
     {
         s.cell_strength = m.get_property::<(u32, bool)>("SignalQuality").await.map(|(q, _)| q as i32).unwrap_or(0);
         s.cell_tech = tech_label(m.get_property::<u32>("AccessTechnologies").await.unwrap_or(0)).into();
+        s.no_sim = m.get_property::<OwnedObjectPath>("Sim").await.map(|p| p.as_str() == "/").unwrap_or(false);
     }
 
     // Bluetooth
@@ -204,7 +220,25 @@ fn wpctl(args: &[&str]) {
     let _ = std::process::Command::new("wpctl").args(args).status();
 }
 
+/// The torch LED's sysfs directory, if the phone has one.
+fn torch() -> Option<std::path::PathBuf> {
+    fs::read_dir("/sys/class/leds").ok()?.flatten().map(|e| e.path()).find(|p| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        n.contains("torch") || n.contains("flash")
+    })
+}
+
 pub async fn apply(c: Option<&Connection>, cmd: Command) {
+    if let Command::Torch(on) = cmd {
+        // Writable thanks to dist/udev/71-mosaic-torch.rules.
+        if let Some(t) = torch() {
+            let max = fs::read_to_string(t.join("max_brightness")).ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1);
+            if let Err(e) = fs::write(t.join("brightness"), if on { max.to_string() } else { "0".into() }) {
+                eprintln!("mosaic-shell: torch: {e} (needs the udev rule in dist/udev)");
+            }
+        }
+        return;
+    }
     // Audio goes through wpctl and needs no bus connection.
     match cmd {
         Command::VolumeStep(d) => {
@@ -227,7 +261,8 @@ pub async fn apply(c: Option<&Connection>, cmd: Command) {
                 let _ = set_bt(c, !on).await;
                 Ok(())
             }
-            Command::VolumeStep(_) | Command::Volume(_) | Command::Mute(_) => Ok(()),
+            Command::VolumeStep(_) | Command::Volume(_) | Command::Mute(_) | Command::Torch(_) => Ok(()),
+            Command::MobileData(on) => set_nm(c, "WwanEnabled", on).await,
             Command::Screen(on) => {
                 use std::sync::atomic::Ordering;
                 let Some((cur, max, name)) = read_backlight() else { return Ok(()) };
