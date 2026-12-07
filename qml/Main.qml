@@ -219,12 +219,15 @@ WaylandCompositor {
                         model: windows
                         delegate: ShellSurfaceItem {
                             id: surf
-                            required property var shellSurface
+                            // Not "required property var shellSurface": that would
+                            // shadow ShellSurfaceItem's own property and the window
+                            // would never be shown.
+                            required property var model
                             required property int index
                             readonly property bool shown: index === shell.current && shell.mode === "app"
                             readonly property bool card: switcher.active
 
-                            shellSurface: surf.shellSurface
+                            shellSurface: model.shellSurface
                             autoCreatePopupItems: true
                             visible: shown || card
 
