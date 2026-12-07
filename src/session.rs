@@ -45,7 +45,9 @@ pub fn check(secret: &str) -> bool {
         eprintln!("mosaic-shell: PAM service '{}' unavailable", pam_service());
         return false;
     };
-    ctx.authenticate(Flag::NONE).is_ok() && ctx.acct_mgmt(Flag::NONE).is_ok()
+    // Only the password: the account stack (pam_unix account) can't run from
+    // an unprivileged process, and the session is already logged in.
+    ctx.authenticate(Flag::NONE).is_ok()
 }
 
 /// Real power actions only on the device (eglfs) or when explicitly

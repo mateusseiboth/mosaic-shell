@@ -13,6 +13,8 @@ Item {
     property bool locked: false
 
     function showPin() { cover.slideTo(-height) }
+    // For screenshots: the wrong-PIN state without asking PAM.
+    function showRejected() { message.text = "PIN incorreto. Tente novamente."; shake.restart() }
 
     function lockNow() {
         cover.y = 0

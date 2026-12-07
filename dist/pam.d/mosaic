@@ -1,5 +1,7 @@
 #%PAM-1.0
 # /etc/pam.d/mosaic — used by the Mosaic lock screen to check the PIN.
+# Only the password is checked: the account stack of system-local-login
+# can't run from an unprivileged process (pam_unix: setuid failed).
 # Arch Linux: system-local-login. Fedora: replace with "login".
 auth     include  system-local-login
-account  include  system-local-login
+account  required pam_permit.so

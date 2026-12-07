@@ -415,7 +415,7 @@ WaylandCompositor {
                             () => save("volume"),
                             () => lockScreen.lockNow(),
                             () => save("lock"),
-                            () => { lockScreen.showPin(); session.unlock("0000") },
+                            () => { lockScreen.showPin(); lockScreen.showRejected() },
                             () => save("lock-pin"),
                             () => { lockScreen.locked = false; curtain.show() },
                             () => save("power"),
