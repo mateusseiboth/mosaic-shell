@@ -248,9 +248,14 @@ impl cxx_qt::Initialize for qobject::Notifications {
 
         let qt = self.qt_thread();
         let qt_err = self.qt_thread();
+        let qt_sms = self.qt_thread();
         let sink = Box::new(move |ev: Event| {
             let _ = qt.queue(move |o| o.on_event(ev));
         });
+        // Incoming SMS notify even when Messaging isn't running.
+        crate::sms::watch(Box::new(move |ev: Event| {
+            let _ = qt_sms.queue(move |o| o.on_event(ev));
+        }));
         std::thread::spawn(move || {
             if let Err(e) = notifications::run(sink, rx) {
                 eprintln!("mosaic-shell: notification server not started: {e}");

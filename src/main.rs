@@ -4,6 +4,7 @@ mod bridge_system;
 mod keys;
 mod notifications;
 mod session;
+mod sms;
 mod system;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};

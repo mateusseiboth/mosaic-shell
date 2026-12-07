@@ -38,6 +38,7 @@ Early work. It does today:
 - Status bar with live data over D-Bus: cellular bars and network type (ModemManager), Wi-Fi strength (NetworkManager), battery and charging (UPower), clock.
 - Action Center: pull down from the status bar. Quick actions that work (Wi-Fi, Bluetooth, airplane mode, mute, camera, settings), "Expandir" for the full set, brightness slider (logind), notifications grouped by app; tap to open, swipe right to dismiss, "Limpar tudo".
 - Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top.
+- Incoming SMS (ModemManager) notify even when Messaging is closed.
 - Volume keys show the volume banner (PipeWire through `wpctl`).
 - On-screen keyboard (Qt Virtual Keyboard) in a Windows Phone style — flat dark keys, accent on the pressed key and on enter — that also types into apps over text-input. The style lives in `qml/keyboard/QtQuick/VirtualKeyboard/Styles/mosaic` (derived from Qt's default style, GPL-3.0); install it under `/usr/share/mosaic/qml/QtQuick/VirtualKeyboard/Styles/mosaic`.
 - Lock screen: clock, date and an icon per app with its notification count; swipe up for the PIN pad, checked with PAM (`dist/pam.d/mosaic`). A short press of the power key locks; holding it drops the "deslize para baixo para desligar" curtain (logind). Power off only acts on the device (`eglfs`) or with `MOSAIC_ALLOW_POWER=1`, so a nested test never turns the desktop off.
