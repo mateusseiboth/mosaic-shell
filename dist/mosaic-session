@@ -13,6 +13,9 @@ export XDG_CURRENT_DESKTOP=Mosaic
 export XDG_SESSION_DESKTOP=mosaic
 [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && [ -S "$XDG_RUNTIME_DIR/bus" ] && \
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+# GTK apps draw their own title bar; drop its minimize/maximize/close buttons
+# (apps are always full screen and close from the task switcher).
+command -v gsettings >/dev/null && gsettings set org.gnome.desktop.wm.preferences button-layout ':' 2>/dev/null
 # QML errors and app output go to the journal: journalctl -t mosaic-shell
 export QT_FORCE_STDERR_LOGGING=1
 exec systemd-cat -t mosaic-shell /usr/local/bin/mosaic-shell
