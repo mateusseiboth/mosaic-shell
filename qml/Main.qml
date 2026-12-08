@@ -372,6 +372,16 @@ WaylandCompositor {
                     if (!apps.launch(appIndex, comp.socketName)) goHome()
                 }
 
+                // A pinned tile (a contact, a settings page…): run its command.
+                function launchPin(exec, title, icon) {
+                    splash.title = title
+                    splash.icon = icon
+                    pendingId = ""
+                    start.turnstileOut()
+                    mode = "launching"
+                    if (!apps.launchCommand(exec, comp.socketName)) goHome()
+                }
+
                 function showWindow(i) {
                     current = i
                     mode = "app"
@@ -451,6 +461,9 @@ WaylandCompositor {
                             onLaunch: (i, title, icon) => shell.launch(i, title, icon)
                             onShowAllApps: pages.currentIndex = 1
                             onOpenClock: shell.launchById(apps.ids.includes("org.mosaic.Alarms") ? "org.mosaic.Alarms" : "clocks")
+                            onLaunchPin: (exec, title, icon) => shell.launchPin(exec, title, icon)
+                            // As on WP 8.1: pinning shows Start with the new tile.
+                            onPinned: { shell.goHome(); start.contentY = Math.max(0, start.contentHeight - start.height) }
                         }
                         AppList {
                             id: appList
@@ -840,7 +853,8 @@ WaylandCompositor {
                             () => save("keyboard"),
                             () => { search.hide(); alarmBanner.ring({ kind: "alarm", title: "06:30", detail: "academia", sound: "" }) },
                             () => save("alarm"),
-                            () => alarmBanner.dismiss(),
+                            () => { alarmBanner.dismiss(); pages.toStart(); start.contentY = Math.max(0, start.contentHeight - start.height) },
+                            () => save("start-end"),
                         ]
                         if (demo.length > 0) steps.push(
                             () => open(demo[0]),

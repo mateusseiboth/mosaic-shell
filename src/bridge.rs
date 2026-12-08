@@ -36,6 +36,19 @@ pub mod qobject {
         #[qinvokable]
         fn fit_waydroid(self: &AppModel);
 
+        /// Live tile data by desktop id, as JSON {"id": {"count", "back": [...]}}.
+        #[qinvokable]
+        fn live_tiles(self: &AppModel) -> QString;
+
+        /// Pin requests waiting to become Start tiles, as JSON
+        /// [{"name","title","icon","exec","back"}]; they are consumed.
+        #[qinvokable]
+        fn take_pins(self: &AppModel) -> QString;
+
+        /// Run a pinned tile's command on the compositor socket.
+        #[qinvokable]
+        fn launch_command(self: &AppModel, exec: &QString, socket: &QString) -> bool;
+
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
@@ -65,6 +78,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 
 use crate::apps::{self, App};
+use crate::live_tiles;
 
 #[derive(Default)]
 pub struct AppModelRust {
@@ -124,6 +138,39 @@ impl qobject::AppModel {
         }
     }
 
+    fn live_tiles(&self) -> QString {
+        let all = live_tiles::load_live(&mosaic_cache());
+        QString::from(&serde_json::to_string(&all).unwrap_or_else(|_| "{}".into()))
+    }
+
+    fn take_pins(&self) -> QString {
+        let pins: Vec<serde_json::Value> = live_tiles::take_pins(&mosaic_cache())
+            .into_iter()
+            .map(|(name, pin)| {
+                serde_json::json!({"name": name, "title": pin.title, "icon": pin.icon, "exec": pin.exec, "back": pin.back})
+            })
+            .collect();
+        QString::from(&serde_json::to_string(&pins).unwrap_or_else(|_| "[]".into()))
+    }
+
+    fn launch_command(&self, exec: &QString, socket: &QString) -> bool {
+        let app = App {
+            id: String::new(),
+            name: String::new(),
+            exec: exec.to_string(),
+            icon: String::new(),
+            glyph: String::new(),
+            installed: None,
+        };
+        match apps::launch(&app, &socket.to_string(), Box::new(|| {})) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("mosaic-shell: failed to run pinned tile: {e}");
+                false
+            }
+        }
+    }
+
     fn load_start_layout(&self) -> QString {
         QString::from(&std::fs::read_to_string(start_layout_path()).unwrap_or_default())
     }
@@ -168,6 +215,14 @@ impl qobject::AppModel {
         self.as_mut().set_names(names);
         self.as_mut().set_icons(icons);
     }
+}
+
+/// ~/.cache/mosaic, where apps leave live tile data and pin requests.
+fn mosaic_cache() -> std::path::PathBuf {
+    let base = std::env::var("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".cache"));
+    base.join("mosaic")
 }
 
 fn start_layout_path() -> std::path::PathBuf {

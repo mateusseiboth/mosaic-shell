@@ -44,6 +44,7 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 Early work. It does today:
 
 - Start screen: small / medium / wide tiles packed in four columns, live tiles that flip, a live clock tile, the tilt-and-sink press effect.
+- Live tiles for any app: write `~/.cache/mosaic/tiles/<desktop id>.json` = `{"count": 3, "back": ["line", …]}` and the tile shows the count beside its glyph and turns over to the lines (Clima's `weather-tile.json` and Notas' `notes-tile.json` are read too). Pinned ("secondary") tiles: an app leaves `~/.cache/mosaic/pins/<name>.json` = `{"title", "icon", "exec", "back"?}` and the shell adds the tile to Start (kept in `start.json`); tapping it runs `exec`.
 - Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts.
 - App list (swipe left, or the arrow under the tiles) with letter headers and the letter jump grid.
 - Tiles tilt toward the finger and sink at the centre, like on the phone.
