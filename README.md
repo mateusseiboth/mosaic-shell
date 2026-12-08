@@ -53,6 +53,11 @@ Early work. It does today:
 - Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts. Leaving an app, its window swings out before Start's tiles come in; after unlocking, Start's tiles come in too.
 - First start ("vamos começar"): a welcome and the accent colour, once (`first_run_done` in `shell.ini`).
 - Glance screen (`glance=true`, Configurações > Tela de bloqueio): with the screen "off", time and date in dim grey at the lowest backlight, moving every minute; a double tap wakes the phone.
+- Modo de condução (`driving_*` in `shell.ini`, Configurações > Sistema): on while the chosen car is connected over Bluetooth (BlueZ). Notifications wait quietly in the Action Center; texts (and calls, if chosen) can be ignored, answered with an automatic SMS through ModemManager (once per person every 20 minutes, never to short codes) and read aloud with the voice from Configurações > Fala (Qt TextToSpeech).
+- Lupa (`magnifier=true`): two fingers tapped twice zoom the whole screen 2x around them, again to zoom out; two fingers drag the view. Single touches still reach the apps.
+- Narrador (`narrator=true`): Orca starts at login; Mosaic's controls carry names and roles for it.
+- Automatic backup (`backup_auto=true`): `mosaic-settings --backup` runs every night at 3:00.
+- Text notifications show the sender's name from People when the number is known.
 - Search (the navigation bar's magnifier) finds apps and people (People's contacts), each under its own header; a person opens their card.
 - App list (swipe left, or the arrow under the tiles) with letter headers and the letter jump grid.
 - Tiles tilt toward the finger and sink at the centre, like on the phone.

@@ -4,6 +4,7 @@ mod bridge_schedule;
 mod bridge_system;
 mod calls;
 mod desktop_theme;
+mod driving;
 mod keys;
 mod live_tiles;
 mod media;

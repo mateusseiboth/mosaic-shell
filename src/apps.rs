@@ -259,6 +259,20 @@ const CLIENT_ENV_REMOVED: [&str; 9] = [
     "XMODIFIERS",
 ];
 
+/// Runs a command with no window (the nightly backup, Orca) on a thread
+/// that waits for it, so it never lingers as a zombie; the handle is that
+/// thread.
+pub fn run_in_background(command: &str) -> std::io::Result<std::thread::JoinHandle<()>> {
+    let mut sh = Command::new("/bin/sh");
+    for var in CLIENT_ENV_REMOVED {
+        sh.env_remove(var);
+    }
+    let mut child = sh.arg("-c").arg(command).stdin(Stdio::null()).process_group(0).spawn()?;
+    Ok(std::thread::spawn(move || {
+        let _ = child.wait();
+    }))
+}
+
 pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
     let mut command = Command::new("/bin/sh");
     match x11_display(std::env::var("MOSAIC_XWAYLAND_DISPLAY").ok().as_deref()) {
@@ -308,6 +322,17 @@ mod tests {
         assert_eq!(x11_display(None), None);
         assert_eq!(x11_display(Some("")), None);
         assert_eq!(x11_display(Some("wayland-0")), None);
+    }
+
+    #[test]
+    fn background_commands_run_and_are_reaped() {
+        let dir = std::env::temp_dir().join(format!("mosaic-bg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = dir.join("ran");
+        let child = run_in_background(&format!("echo ok > '{}'", mark.display())).unwrap();
+        child.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&mark).unwrap().trim(), "ok");
     }
 
     #[test]

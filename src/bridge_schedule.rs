@@ -84,6 +84,34 @@ pub mod qobject {
 
     impl cxx_qt::Threading for Media {}
     impl cxx_qt::Initialize for Media {}
+
+    unsafe extern "RustQt" {
+        /// Modo de condução: whether the chosen car (`device`, a BlueZ
+        /// object path) is connected, and the automatic replies.
+        #[qobject]
+        #[qml_element]
+        #[qproperty(QString, device)]
+        #[qproperty(bool, car_connected)]
+        type Driving = super::DrivingRust;
+
+        /// Should `number` get the automatic reply now (once every 20 min)?
+        #[qinvokable]
+        fn take_reply(self: &Driving, number: &QString) -> bool;
+        #[qinvokable]
+        fn send_reply(self: &Driving, number: &QString, text: &QString);
+        /// A drive ended: answer everyone again next time.
+        #[qinvokable]
+        fn clear_replies(self: &Driving);
+        /// Does the driving_reply choice cover a "text" or a "call"?
+        #[qinvokable]
+        fn wants_reply(self: &Driving, choice: &QString, kind: &QString) -> bool;
+        /// "Mensagem de Ana. Chego às 8"
+        #[qinvokable]
+        fn spoken_text(self: &Driving, sender: &QString, text: &QString) -> QString;
+    }
+
+    impl cxx_qt::Threading for Driving {}
+    impl cxx_qt::Initialize for Driving {}
 }
 
 use core::pin::Pin;
@@ -93,6 +121,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::calls::{self, CallEvent};
+use crate::driving;
 use crate::media::{self, NowPlaying};
 use crate::orientation;
 use crate::schedule::{self, Alarm, Minute, Reminder};
@@ -270,5 +299,62 @@ impl qobject::Media {
             let Ok(conn) = zbus::block_on(zbus::Connection::session()) else { return };
             zbus::block_on(media::send(&conn, &player, method));
         });
+    }
+}
+
+#[derive(Default)]
+pub struct DrivingRust {
+    device: QString,
+    car_connected: bool,
+    watched: std::sync::Arc<std::sync::Mutex<String>>,
+    replies: std::sync::Mutex<driving::Replies>,
+}
+
+impl cxx_qt::Initialize for qobject::Driving {
+    fn initialize(mut self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        driving::watch(
+            self.watched.clone(),
+            Box::new(move |connected| {
+                let _ = qt.queue(move |o| o.set_car_connected(connected));
+            }),
+        );
+        // The watcher thread follows the device chosen in Configurações.
+        self.as_mut()
+            .on_device_changed(|o| {
+                if let Ok(mut watched) = o.watched.lock() {
+                    *watched = o.device.to_string();
+                }
+            })
+            .release();
+    }
+}
+
+impl qobject::Driving {
+
+    fn take_reply(&self, number: &QString) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        self.replies.lock().map(|mut r| r.take(&number.to_string(), now)).unwrap_or(false)
+    }
+
+    fn send_reply(&self, number: &QString, text: &QString) {
+        driving::send_sms(number.to_string(), text.to_string());
+    }
+
+    fn wants_reply(&self, choice: &QString, kind: &QString) -> bool {
+        driving::wants_reply(&choice.to_string(), &kind.to_string())
+    }
+
+    fn clear_replies(&self) {
+        if let Ok(mut r) = self.replies.lock() {
+            r.clear();
+        }
+    }
+
+    fn spoken_text(&self, sender: &QString, text: &QString) -> QString {
+        QString::from(&driving::spoken_text(&sender.to_string(), &text.to_string()))
     }
 }

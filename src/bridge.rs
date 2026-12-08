@@ -49,6 +49,10 @@ pub mod qobject {
         #[qinvokable]
         fn launch_command(self: &AppModel, exec: &QString, socket: &QString) -> bool;
 
+        /// Run a command with no window (nightly backup, screen reader).
+        #[qinvokable]
+        fn run_background(self: &AppModel, command: &QString) -> bool;
+
         /// Re-read the .desktop files.
         #[qinvokable]
         fn refresh(self: Pin<&mut AppModel>);
@@ -151,6 +155,12 @@ impl qobject::AppModel {
             })
             .collect();
         QString::from(&serde_json::to_string(&pins).unwrap_or_else(|_| "[]".into()))
+    }
+
+    fn run_background(&self, command: &QString) -> bool {
+        crate::apps::run_in_background(&command.to_string())
+            .map_err(|e| eprintln!("mosaic-shell: {command}: {e}"))
+            .is_ok()
     }
 
     fn launch_command(&self, exec: &QString, socket: &QString) -> bool {
