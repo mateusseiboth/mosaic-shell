@@ -16,6 +16,7 @@ Item {
     // Picture chosen in Configurações > Tela de bloqueio ("" = accent gradient).
     property string background: ""
     property bool showNotifications: true
+    property var media    // Media: music controls under the clock while something plays
 
     function showPin() { cover.slideTo(-height) }
     // For screenshots: the wrong-PIN state without asking PAM.
@@ -161,6 +162,12 @@ Item {
                 color: Theme.foreground
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontNormal
+            }
+
+            MediaControls {
+                width: lock.width - Theme.pageMargin * 2
+                height: implicitHeight
+                media: lock.media
             }
 
             // One icon per app with notifications, and how many.

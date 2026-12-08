@@ -73,6 +73,9 @@ pub mod qobject {
         fn activate(self: Pin<&mut Notifications>, id: i32);
         #[qinvokable]
         fn clear_all(self: Pin<&mut Notifications>);
+        /// A button on notification `id` (`key` from its actions).
+        #[qinvokable]
+        fn invoke(self: Pin<&mut Notifications>, id: i32, key: &QString);
 
         #[qsignal]
         fn arrived(self: Pin<&mut Notifications>, id: i32, app: &QString, summary: &QString, body: &QString, icon: &QString);
@@ -309,7 +312,16 @@ pub struct NotificationsRust {
 
 impl cxx_qt::Initialize for qobject::Notifications {
     fn initialize(mut self: Pin<&mut Self>) {
-        self.as_mut().set_json(QString::from("[]"));
+        // What was in the Action Center before a restart, renumbered clear of
+        // the server's ids (which start at 1) and the SMS ones.
+        let saved = std::fs::read_to_string(notifications::saved_path()).unwrap_or_default();
+        let restored: Vec<Notification> = notifications::restore(&saved)
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| Notification { id: RESTORED_FIRST_ID + i as u32, ..n })
+            .collect();
+        self.as_mut().rust_mut().list = restored;
+        self.as_mut().publish();
         self.as_mut().set_available(true);
         let (tx, rx) = mpsc::channel::<Reply>();
         self.as_mut().rust_mut().replies = Some(tx);
@@ -350,6 +362,7 @@ impl qobject::Notifications {
     }
 
     fn publish(mut self: Pin<&mut Self>) {
+        save_notifications(&self.list);
         let grouped = notifications::group_by_app(&self.list);
         let json = serde_json::to_string(&grouped).unwrap_or_else(|_| "[]".into());
         let count = self.list.len() as i32;
@@ -376,6 +389,14 @@ impl qobject::Notifications {
         self.as_mut().dismiss(id);
     }
 
+    fn invoke(mut self: Pin<&mut Self>, id: i32, key: &QString) {
+        self.reply(Reply::Action { id: id as u32, key: key.to_string() });
+        // Like the default action: the notification has done its job.
+        let id = id as u32;
+        self.as_mut().rust_mut().list.retain(|n| n.id != id);
+        self.as_mut().publish();
+    }
+
     fn clear_all(mut self: Pin<&mut Self>) {
         let ids: Vec<u32> = self.list.iter().map(|n| n.id).collect();
         self.as_mut().rust_mut().list.clear();
@@ -383,6 +404,25 @@ impl qobject::Notifications {
         for id in ids {
             self.reply(Reply::Closed { id, reason: 2 });
         }
+    }
+}
+
+/// Restored notifications start here (SMS ones start at 1 000 000).
+const RESTORED_FIRST_ID: u32 = 2_000_000;
+
+/// Keep the Action Center across restarts (write then rename).
+fn save_notifications(list: &[Notification]) {
+    let path = notifications::saved_path();
+    let Ok(body) = serde_json::to_string(list) else { return };
+    if std::fs::read_to_string(&path).ok().as_deref() == Some(body.as_str()) {
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, body).is_err() || std::fs::rename(&tmp, &path).is_err() {
+        eprintln!("mosaic-shell: could not save {}", path.display());
     }
 }
 

@@ -226,7 +226,7 @@ Item {
                 id: n
                 required property var modelData
                 width: ListView.view.width
-                height: body.y + body.height + 12
+                height: (buttons.visible ? buttons.y + buttons.height : body.y + body.height) + 12
 
                 // Swipe right to dismiss: it slides off, then goes; a short
                 // swipe glides back.
@@ -307,6 +307,43 @@ Item {
                     color: Theme.subtle
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSmall
+                }
+
+                // The app's buttons ("Responder", "Marcar como lida"…), as on 10 Mobile.
+                Flow {
+                    id: buttons
+                    visible: (n.modelData.actions || []).length > 0
+                    anchors.left: title.left
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.margin
+                    anchors.top: body.visible ? body.bottom : title.bottom
+                    anchors.topMargin: 8
+                    spacing: 6
+                    Repeater {
+                        model: n.modelData.actions || []
+                        delegate: Tilt {
+                            id: actionButton
+                            required property var modelData
+                            width: actionLabel.implicitWidth + 24
+                            height: 34
+                            onClicked: {
+                                ac.notifications.invoke(n.modelData.id, actionButton.modelData.key)
+                                ac.close()
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                color: actionButton.pressed ? Theme.accent : Theme.chromeLight
+                            }
+                            Text {
+                                id: actionLabel
+                                anchors.centerIn: parent
+                                text: actionButton.modelData.label
+                                color: Theme.foreground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSmall
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -6,6 +6,9 @@
 //! ringing (see calls.rs).
 //!
 //! `Orientation` QML element: which way the phone is held (see orientation.rs).
+//!
+//! `Media` QML element: what any MPRIS player is playing, and its buttons
+//! (see media.rs).
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -58,6 +61,29 @@ pub mod qobject {
 
     impl cxx_qt::Threading for Orientation {}
     impl cxx_qt::Initialize for Orientation {}
+
+    #[auto_cxx_name]
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        /// A player is there (playing or paused).
+        #[qproperty(bool, available)]
+        #[qproperty(bool, playing)]
+        #[qproperty(QString, title)]
+        #[qproperty(QString, artist)]
+        #[qproperty(QString, art)]
+        type Media = super::MediaRust;
+
+        #[qinvokable]
+        fn play_pause(self: &Media);
+        #[qinvokable]
+        fn next(self: &Media);
+        #[qinvokable]
+        fn previous(self: &Media);
+    }
+
+    impl cxx_qt::Threading for Media {}
+    impl cxx_qt::Initialize for Media {}
 }
 
 use core::pin::Pin;
@@ -67,6 +93,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::calls::{self, CallEvent};
+use crate::media::{self, NowPlaying};
 use crate::orientation;
 use crate::schedule::{self, Alarm, Minute, Reminder};
 
@@ -190,5 +217,58 @@ impl cxx_qt::Initialize for qobject::Orientation {
                 o.as_mut().set_sideways(orientation::is_sideways(angle));
             });
         }));
+    }
+}
+
+#[derive(Default)]
+pub struct MediaRust {
+    available: bool,
+    playing: bool,
+    title: QString,
+    artist: QString,
+    art: QString,
+    player: String,
+}
+
+impl cxx_qt::Initialize for qobject::Media {
+    fn initialize(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        media::watch(Box::new(move |now: NowPlaying| {
+            let _ = qt.queue(move |o| show_now_playing(o, now));
+        }));
+    }
+}
+
+fn show_now_playing(mut o: Pin<&mut qobject::Media>, now: NowPlaying) {
+    o.as_mut().set_available(!now.player.is_empty());
+    o.as_mut().set_playing(now.playing);
+    o.as_mut().set_title(QString::from(&now.title));
+    o.as_mut().set_artist(QString::from(&now.artist));
+    o.as_mut().set_art(QString::from(&now.art));
+    o.as_mut().rust_mut().player = now.player;
+}
+
+impl qobject::Media {
+    fn play_pause(&self) {
+        self.press("PlayPause");
+    }
+
+    fn next(&self) {
+        self.press("Next");
+    }
+
+    fn previous(&self) {
+        self.press("Previous");
+    }
+
+    fn press(&self, method: &'static str) {
+        let player = self.player.clone();
+        if player.is_empty() {
+            return;
+        }
+        std::thread::spawn(move || {
+            let Ok(conn) = zbus::block_on(zbus::Connection::session()) else { return };
+            zbus::block_on(media::send(&conn, &player, method));
+        });
     }
 }

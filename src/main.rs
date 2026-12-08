@@ -5,6 +5,7 @@ mod bridge_system;
 mod calls;
 mod desktop_theme;
 mod keys;
+mod media;
 mod notifications;
 mod orientation;
 mod paths;

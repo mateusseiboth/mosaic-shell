@@ -33,6 +33,7 @@ WaylandCompositor {
     }
     PolkitAgent { id: polkitAgent }
     Orientation { id: orientation }
+    Media { id: nowPlaying }
     Schedule { id: schedule }
 
     // Incoming call with Telefone closed: wake up, ring, and show the app over
@@ -825,7 +826,9 @@ WaylandCompositor {
                             () => { actionCenter.expanded = false; actionCenter.close();
                                      toast.show(0, "Mensagens", "Ana", "Chego em 10 minutos, me espera na entrada", iconFor("org.mosaic.Messaging")) },
                             () => save("toast"),
-                            () => { toast.shown = false; volume.poke() },
+                            () => { toast.shown = false
+                                    nowPlaying.title = "Garota de Ipanema"; nowPlaying.artist = "Tom Jobim"
+                                    nowPlaying.playing = true; nowPlaying.available = true; volume.poke() },
                             () => save("volume"),
                             () => lockScreen.lockNow(),
                             () => save("lock"),
@@ -904,6 +907,7 @@ WaylandCompositor {
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     z: 31
                     status: sysStatus
+                    media: nowPlaying
                 }
 
                 SearchPanel {
@@ -929,6 +933,9 @@ WaylandCompositor {
                     width: appRotor.width
                     height: appRotor.height
                     rotation: appRotor.rotation
+                    // The hidden keyboard waits just below the rotor, which ends
+                    // above the navigation bar: keep it from showing there.
+                    clip: true
 
                     InputPanel {
                         id: keyboard
@@ -954,6 +961,7 @@ WaylandCompositor {
                     battery: sysStatus.battery
                     charging: sysStatus.charging
                     background: prefs.lockBackground
+                    media: nowPlaying
                     showNotifications: prefs.lockNotifications
                 }
 
