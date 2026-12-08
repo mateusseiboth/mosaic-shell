@@ -240,12 +240,48 @@ pub fn x11_display(mosaic_xwayland: Option<&str>) -> Option<String> {
     mosaic_xwayland.map(str::trim).filter(|d| d.starts_with(':')).map(String::from)
 }
 
+/// Variables of the shell's own environment that its apps must not see.
+const CLIENT_ENV_REMOVED: [&str; 9] = [
+    // The shell's own scaling and eglfs settings are not for its clients:
+    // they scale by the output's scale factor instead.
+    "QT_SCALE_FACTOR",
+    "QT_QPA_EGLFS_INTEGRATION",
+    "QT_QPA_EGLFS_ALWAYSSET_MODE",
+    "QT_QPA_EGLFS_KMS_CONFIG",
+    // Server-side setting (the same variable name exists on the client side,
+    // where "linux-dmabuf-v1" is not a valid choice).
+    "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION",
+    // Apps type with the shell's keyboard through text-input, not with an
+    // input method of their own or the desktop session's (ibus).
+    "QT_IM_MODULE",
+    "QT_IM_MODULES",
+    "GTK_IM_MODULE",
+    "XMODIFIERS",
+];
+
+/// Runs a command with no window (the nightly backup, Orca) on a thread
+/// that waits for it, so it never lingers as a zombie; the handle is that
+/// thread.
+pub fn run_in_background(command: &str) -> std::io::Result<std::thread::JoinHandle<()>> {
+    let mut sh = Command::new("/bin/sh");
+    for var in CLIENT_ENV_REMOVED {
+        sh.env_remove(var);
+    }
+    let mut child = sh.arg("-c").arg(command).stdin(Stdio::null()).process_group(0).spawn()?;
+    Ok(std::thread::spawn(move || {
+        let _ = child.wait();
+    }))
+}
+
 pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
     let mut command = Command::new("/bin/sh");
     match x11_display(std::env::var("MOSAIC_XWAYLAND_DISPLAY").ok().as_deref()) {
         Some(display) => command.env("DISPLAY", display),
         None => command.env_remove("DISPLAY"),
     };
+    for var in CLIENT_ENV_REMOVED {
+        command.env_remove(var);
+    }
     let mut child = command
         .arg("-c")
         .arg(format!("exec {}", app.exec))
@@ -254,17 +290,6 @@ pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) 
         .env("GDK_BACKEND", "wayland")
         .env("SDL_VIDEODRIVER", "wayland")
         .env("MOZ_ENABLE_WAYLAND", "1")
-        // The shell's own scaling and eglfs settings are not for its clients:
-        // they scale by the output's scale factor instead.
-        .env_remove("QT_SCALE_FACTOR")
-        // Apps use the shell's keyboard through text-input, not one of their own.
-        .env_remove("QT_IM_MODULE")
-        // Server-side setting (the same variable name exists on the client
-        // side, where "linux-dmabuf-v1" is not a valid choice).
-        .env_remove("QT_WAYLAND_CLIENT_BUFFER_INTEGRATION")
-        .env_remove("QT_QPA_EGLFS_INTEGRATION")
-        .env_remove("QT_QPA_EGLFS_ALWAYSSET_MODE")
-        .env_remove("QT_QPA_EGLFS_KMS_CONFIG")
         .stdin(Stdio::null())
         .process_group(0)
         .spawn()?;
@@ -297,5 +322,30 @@ mod tests {
         assert_eq!(x11_display(None), None);
         assert_eq!(x11_display(Some("")), None);
         assert_eq!(x11_display(Some("wayland-0")), None);
+    }
+
+    #[test]
+    fn background_commands_run_and_are_reaped() {
+        let dir = std::env::temp_dir().join(format!("mosaic-bg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = dir.join("ran");
+        let child = run_in_background(&format!("echo ok > '{}'", mark.display())).unwrap();
+        child.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&mark).unwrap().trim(), "ok");
+    }
+
+    #[test]
+    fn apps_type_with_the_shell_keyboard_not_the_sessions_input_method() {
+        for var in ["QT_IM_MODULE", "QT_IM_MODULES", "GTK_IM_MODULE", "XMODIFIERS"] {
+            assert!(CLIENT_ENV_REMOVED.contains(&var), "{var}");
+        }
+    }
+
+    #[test]
+    fn apps_do_not_inherit_the_shells_own_qt_settings() {
+        for var in ["QT_SCALE_FACTOR", "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION", "QT_QPA_EGLFS_INTEGRATION"] {
+            assert!(CLIENT_ENV_REMOVED.contains(&var), "{var}");
+        }
     }
 }

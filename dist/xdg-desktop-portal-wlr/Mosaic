@@ -1,0 +1,7 @@
+# /etc/xdg/xdg-desktop-portal-wlr/Mosaic
+# The phone has one screen: share it without asking which, at most 30 frames
+# a second.
+[screencast]
+chooser_type=none
+output_name=DSI-1
+max_fps=30

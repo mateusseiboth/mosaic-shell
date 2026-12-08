@@ -350,9 +350,15 @@ impl qobject::Notifications {
         match ev {
             Event::Added(n) => {
                 let (id, app, summary, body, icon) = (n.id as i32, n.app.clone(), n.summary.clone(), n.body.clone(), n.icon.clone());
+                let transient = n.transient;
                 self.as_mut().rust_mut().list.insert(0, n);
                 self.as_mut().publish();
                 self.as_mut().arrived(id, &QString::from(&app), &QString::from(&summary), &QString::from(&body), &QString::from(&icon));
+                // Transient: the toast was enough, it is not kept.
+                if transient {
+                    self.as_mut().rust_mut().list.retain(|n| n.id != id as u32);
+                    self.as_mut().publish();
+                }
             }
             Event::Removed(id) => {
                 self.as_mut().rust_mut().list.retain(|n| n.id != id);

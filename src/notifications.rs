@@ -34,6 +34,75 @@ pub struct Notification {
     /// Buttons under the text, in the app's order.
     #[serde(default)]
     pub actions: Vec<Action>,
+    /// A picture the app sent (`image-data`, e.g. the sender's photo), as a
+    /// file URL; "" when none.
+    #[serde(default)]
+    pub image: String,
+    /// `suppress-sound`: no sound for this one.
+    #[serde(default)]
+    pub silent: bool,
+    /// `transient`: shown once, not kept in the Action Center.
+    #[serde(default)]
+    pub transient: bool,
+    /// `urgency` 2 (critical): shows even when the phone is quiet.
+    #[serde(default)]
+    pub urgent: bool,
+}
+
+/// The hints of the notification spec that the shell uses.
+#[derive(Debug, Default)]
+pub struct Hints {
+    pub desktop_entry: String,
+    pub silent: bool,
+    pub transient: bool,
+    pub urgent: bool,
+    /// `image-data` (or the older `image_data`/`icon_data`) as PNG bytes.
+    pub image: Option<Vec<u8>>,
+}
+
+type ImageData = (i32, i32, i32, bool, i32, i32, Vec<u8>);
+
+impl Hints {
+    pub fn read(hints: &HashMap<String, OwnedVariant>) -> Self {
+        let flag = |key: &str| hints.get(key).and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let image = ["image-data", "image_data", "icon_data"]
+            .iter()
+            .find_map(|key| hints.get(*key).and_then(|v| ImageData::try_from(v.clone()).ok()))
+            .and_then(|(width, height, rowstride, has_alpha, _bits, _channels, data)| {
+                crate::png::encode(&crate::png::RawImage {
+                    width: u32::try_from(width).ok()?,
+                    height: u32::try_from(height).ok()?,
+                    rowstride: usize::try_from(rowstride).ok()?,
+                    has_alpha,
+                    data: &data,
+                })
+            });
+        Self {
+            desktop_entry: hints
+                .get("desktop-entry")
+                .and_then(|v| String::try_from(v.clone()).ok())
+                .unwrap_or_default(),
+            silent: flag("suppress-sound"),
+            transient: flag("transient"),
+            urgent: hints.get("urgency").and_then(|v| u8::try_from(v.clone()).ok()) == Some(2),
+            image,
+        }
+    }
+}
+
+/// Where a notification's picture is written: ~/.cache/mosaic/notifications/<id>.png.
+fn image_path(id: u32) -> std::path::PathBuf {
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"));
+    cache.join("mosaic/notifications").join(format!("{id}.png"))
+}
+
+/// Writes the picture and returns its file URL ("" if it could not be written).
+fn save_image(id: u32, png: &[u8]) -> String {
+    let path = image_path(id);
+    let written = path.parent().map(std::fs::create_dir_all).transpose().and_then(|_| std::fs::write(&path, png));
+    written.map(|_| format!("file://{}", path.display())).unwrap_or_default()
 }
 
 /// What the server tells the UI.
@@ -79,10 +148,8 @@ impl Server {
             self.next_id += 1;
             self.next_id
         };
-        let desktop_entry = hints
-            .get("desktop-entry")
-            .and_then(|v| String::try_from(v.clone()).ok())
-            .unwrap_or_default();
+        let hints = Hints::read(&hints);
+        let desktop_entry = hints.desktop_entry.clone();
         let icon_name = if !app_icon.is_empty() { app_icon } else { desktop_entry.clone() };
         let icon = if icon_name.is_empty() { String::new() } else { crate::apps::icon_url(&icon_name) };
         let time = std::time::SystemTime::now()
@@ -107,6 +174,10 @@ impl Server {
             time,
             has_default_action: has_default_action(&actions),
             actions: parse_actions(&actions),
+            image: hints.image.as_deref().map(|png| save_image(id, png)).unwrap_or_default(),
+            silent: hints.silent,
+            transient: hints.transient,
+            urgent: hints.urgent,
         }));
         id
     }
@@ -263,7 +334,44 @@ mod tests {
             time: 0,
             has_default_action: false,
             actions: Vec::new(),
+            image: String::new(),
+            silent: false,
+            transient: false,
+            urgent: false,
         }
+    }
+
+    fn variant<T: Into<zbus::Variant<'static>>>(v: T) -> OwnedVariant {
+        OwnedVariant::try_from(v.into()).unwrap()
+    }
+
+    #[test]
+    fn hints_read_the_spec_keys() {
+        let hints = HashMap::from([
+            ("desktop-entry".to_string(), variant("waydroid.com.whatsapp")),
+            ("suppress-sound".to_string(), variant(true)),
+            ("transient".to_string(), variant(true)),
+            ("urgency".to_string(), variant(2u8)),
+        ]);
+        let h = Hints::read(&hints);
+        assert_eq!(h.desktop_entry, "waydroid.com.whatsapp");
+        assert!(h.silent && h.transient && h.urgent);
+        assert!(h.image.is_none());
+    }
+
+    #[test]
+    fn hints_default_to_a_normal_notification() {
+        let h = Hints::read(&HashMap::new());
+        assert_eq!(h.desktop_entry, "");
+        assert!(!h.silent && !h.transient && !h.urgent);
+    }
+
+    #[test]
+    fn image_data_becomes_a_png() {
+        let pixels: Vec<u8> = vec![10, 20, 30, 255, 40, 50, 60, 255];
+        let hints = HashMap::from([("image-data".to_string(), variant((2i32, 1i32, 8i32, true, 8i32, 4i32, pixels)))]);
+        let png = Hints::read(&hints).image.unwrap();
+        assert_eq!(&png[1..4], b"PNG");
     }
 
     fn ids(list: &[Notification]) -> Vec<u32> {

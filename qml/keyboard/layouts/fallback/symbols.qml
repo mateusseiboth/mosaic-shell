@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Components
+import Mosaic.Keyboard
 
 KeyboardLayoutLoader {
     property bool secondPage
@@ -153,7 +154,7 @@ KeyboardLayoutLoader {
                     key: Qt.Key_Comma
                     text: ","
                 }
-                SpaceKey { weight: 400 }
+                SpaceBar { weight: 400 }
                 Key {
                     key: Qt.Key_Period
                     text: "."
@@ -298,7 +299,7 @@ KeyboardLayoutLoader {
                     key: Qt.Key_Comma
                     text: ","
                 }
-                SpaceKey { weight: 400 }
+                SpaceBar { weight: 400 }
                 Key {
                     key: Qt.Key_Period
                     text: "."

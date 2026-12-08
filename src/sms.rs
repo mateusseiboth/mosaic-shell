@@ -95,6 +95,10 @@ pub fn watch(sink: Box<dyn Fn(Event) + Send + Sync>) {
                             .unwrap_or(0),
                         has_default_action: false,
                         actions: Vec::new(),
+                        image: String::new(),
+                        silent: false,
+                        transient: false,
+                        urgent: false,
                     }));
                 }
                 seeded = true;

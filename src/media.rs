@@ -107,15 +107,15 @@ pub fn watch(sink: Box<dyn Fn(NowPlaying) + Send + Sync>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zbus::zvariant::Value;
+    use zbus::Variant;
 
     /// A metadata map as players send it.
     fn metadata_of(title: &str, artists: &[&str], art: &str) -> HashMap<String, OwnedVariant> {
         let mut m = HashMap::new();
-        m.insert("xesam:title".to_string(), OwnedVariant::try_from(Value::from(title)).unwrap());
+        m.insert("xesam:title".to_string(), OwnedVariant::try_from(Variant::from(title)).unwrap());
         let list: Vec<String> = artists.iter().map(|a| a.to_string()).collect();
-        m.insert("xesam:artist".to_string(), OwnedVariant::try_from(Value::from(list)).unwrap());
-        m.insert("mpris:artUrl".to_string(), OwnedVariant::try_from(Value::from(art)).unwrap());
+        m.insert("xesam:artist".to_string(), OwnedVariant::try_from(Variant::from(list)).unwrap());
+        m.insert("mpris:artUrl".to_string(), OwnedVariant::try_from(Variant::from(art)).unwrap());
         m
     }
 

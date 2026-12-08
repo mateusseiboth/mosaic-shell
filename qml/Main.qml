@@ -2,6 +2,7 @@ import QtQuick
 import Mosaic.Controls
 import QtQuick.Window
 import QtMultimedia
+import QtTextToSpeech
 import QtCore
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Settings
@@ -9,12 +10,16 @@ import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import QtWayland.Compositor.PresentationTime
 import Mosaic.Shell
+import Mosaic.Keyboard
+import Mosaic.Screencopy
 
 // The shell is the Wayland compositor: apps are its clients, and their
 // windows are QML items we can animate (turnstile in, back to Start...).
 WaylandCompositor {
     id: comp
     socketName: "mosaic-0"
+    // What an app copied stays pasteable after it quits.
+    retainedSelection: true
 
     AppModel {
         id: apps
@@ -42,6 +47,9 @@ WaylandCompositor {
     Telephony {
         id: telephony
         onRinging: (number) => {
+            driving.answer(number, "call")
+            // Modo de condução with "Ignorar chamadas": no ring, no call screen.
+            if (driving.active && prefs.drivingIgnoreCalls) return
             if (screen.off) screen.wake()
             lockScreen.callOverride = true
             ringtonePlayer.source = "file://" + (prefs.ringtone || "/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga")
@@ -52,9 +60,58 @@ WaylandCompositor {
     }
     MediaPlayer { id: ringtonePlayer; loops: MediaPlayer.Infinite; audioOutput: AudioOutput {} }
 
+    // Modo de condução: on while the car chosen in Configurações is
+    // connected over Bluetooth.
+    Driving {
+        id: driving
+        device: prefs.drivingMode ? prefs.drivingDevice : ""
+        readonly property bool active: prefs.drivingMode && carConnected
+        onActiveChanged: if (!active) clearReplies()
+
+        // The automatic reply, once per person every 20 minutes.
+        function answer(number, kind) {
+            if (!active || !wantsReply(prefs.drivingReply, kind) || !takeReply(number)) return
+            sendReply(number, prefs.drivingReplyText)
+        }
+    }
+
+    // Reading aloud (driving mode), with the voice chosen in Configurações > Fala.
+    TextToSpeech {
+        id: speech
+        rate: prefs.speechRate / 5
+        function sayWithVoice(text) {
+            const voice = availableVoices().find(v => v.name === prefs.speechVoice)
+            if (voice) speech.voice = voice
+            say(text)
+        }
+    }
+
+    // A phone number's name in People (~/.local/share/mosaic/contacts.json),
+    // or the number itself.
+    function contactName(number) {
+        const digits = n => (n || "").replace(/\D/g, "").slice(-9)
+        const key = digits(number)
+        if (key.length < 8) return number
+        const x = new XMLHttpRequest()
+        try {
+            x.open("GET", StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/mosaic/contacts.json", false)
+            x.send()
+            const people = JSON.parse(x.responseText || "{}").contacts || []
+            const match = people.find(c => (c.phones || []).some(p => digits(p.number) === key))
+            if (!match) return number
+            return ((match.first_name || "") + " " + (match.last_name || "")).trim() || match.company || number
+        } catch (e) {
+            return number
+        }
+    }
+
     // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini,
     // section [shell] (the full list is in mosaic-settings' README):
-    //   screen_timeout, quiet, keyboard_layouts, quick_actions, rotation_lock,
+    //   screen_timeout, quiet, keyboard_layouts, keyboard_prediction,
+//   keyboard_capitalize, keyboard_double_space_period, keyboard_sound,
+//   keyboard_word_flow, driving_*, speech_voice, speech_rate, magnifier,
+//   narrator, backup_auto,
+//   quick_actions, rotation_lock,
     //   start_columns, start_background, lock_background, lock_notifications,
     //   night_light(_schedule/_strength/_start/_end), clock_24h,
     //   notification_sound
@@ -73,6 +130,16 @@ WaylandCompositor {
         // "Primeira letra da frase em maiúscula" off: no automatic capitals anywhere.
         property bool keyboardCapitalize: true
         onKeyboardCapitalizeChanged: VirtualKeyboardSettings.inputMethodHints = keyboardCapitalize ? Qt.ImhNone : Qt.ImhNoAutoUppercase
+        // Two quick spaces type ". "; key clicks, quiet on silent (both read
+        // by qml/keyboard through KeyboardPrefs).
+        property bool keyboardDoubleSpacePeriod: true
+        onKeyboardDoubleSpacePeriodChanged: KeyboardPrefs.doubleSpacePeriod = keyboardDoubleSpacePeriod
+        property bool keyboardSound: true
+        // Word Flow: trace words across the letters.
+        property bool keyboardWordFlow: true
+        onKeyboardWordFlowChanged: WordFlowState.enabled = keyboardWordFlow
+        readonly property bool keyClicks: keyboardSound && !quiet
+        onKeyClicksChanged: KeyboardPrefs.sound = keyClicks
         // Action Center quick actions, in order; empty = the default set.
         property var quickActions: []
         property bool rotationLock: false
@@ -88,6 +155,25 @@ WaylandCompositor {
         property bool clock24h: true
         property string notificationSound: ""
         property string ringtone: ""
+        // Modo de condução (Configurações > Sistema).
+        property bool drivingMode: false
+        property string drivingDevice: ""
+        property bool drivingIgnoreTexts: true
+        property bool drivingIgnoreCalls: false
+        property string drivingReply: "texts"
+        property string drivingReplyText: "Estou dirigindo. Respondo assim que puder."
+        property bool drivingReadAloud: false
+        // Configurações > Fala.
+        property string speechVoice: ""
+        property int speechRate: 0
+        // Facilidade de acesso: Lupa, Narrador (Orca).
+        property bool magnifier: false
+        property bool narrator: false
+        // Starts the screen reader at login (Configurações starts and stops
+        // it when the switch changes).
+        onNarratorChanged: if (narrator) apps.runBackground("orca --replace")
+        // Backup every night at 3:00 (mosaic-settings --backup).
+        property bool backupAuto: false
         // Glance screen: a dim clock while the screen is "off".
         property bool glance: false
         // The first-start pages ran once.
@@ -121,6 +207,21 @@ WaylandCompositor {
             setList("keyboardLayouts", list("keyboard_layouts"))
             keyboardPrediction = bool("keyboard_prediction", true)
             keyboardCapitalize = bool("keyboard_capitalize", true)
+            keyboardDoubleSpacePeriod = bool("keyboard_double_space_period", true)
+            keyboardSound = bool("keyboard_sound", true)
+            keyboardWordFlow = bool("keyboard_word_flow", true)
+            drivingMode = bool("driving_mode", false)
+            drivingDevice = str("driving_device", "")
+            drivingIgnoreTexts = bool("driving_ignore_texts", true)
+            drivingIgnoreCalls = bool("driving_ignore_calls", false)
+            drivingReply = str("driving_reply", "texts")
+            drivingReplyText = str("driving_reply_text", "Estou dirigindo. Respondo assim que puder.")
+            drivingReadAloud = bool("driving_read_aloud", false)
+            speechVoice = str("speech_voice", "")
+            speechRate = Math.max(-5, Math.min(5, num("speech_rate", 0)))
+            magnifier = bool("magnifier", false)
+            narrator = bool("narrator", false)
+            backupAuto = bool("backup_auto", false)
             setList("quickActions", list("quick_actions"))
             rotationLock = bool("rotation_lock", false)
             startColumns = num("start_columns", 4) === 6 ? 6 : 4
@@ -159,13 +260,26 @@ WaylandCompositor {
     Notifications {
         id: notes
         onArrived: (id, app, summary, body, icon) => {
-            if (actionCenter.isOpen || prefs.quiet) return
-            if (prefs.notificationSound) {
+            const sms = app === "Mensagens"
+            if (driving.active) {
+                // Texts: automatic reply, then read aloud unless ignored.
+                // Everything else waits quietly in the Action Center.
+                if (sms) driving.answer(summary, "text")
+                if (sms && !prefs.drivingIgnoreTexts && prefs.drivingReadAloud)
+                    speech.sayWithVoice(driving.spokenText(comp.contactName(summary), body))
+                return
+            }
+            const n = JSON.parse(json).find(x => x.id === id)
+            // Urgent ones (urgency 2) come through even on silent.
+            if (actionCenter.isOpen || (prefs.quiet && !(n && n.urgent))) return
+            if (prefs.notificationSound && !(n && n.silent)) {
                 notifySound.source = "file://" + prefs.notificationSound
                 notifySound.play()
             }
-            const n = JSON.parse(json).find(x => x.id === id)
-            toast.show(id, app, summary, body, (n && shell.iconFor(n.desktop_entry)) || icon)
+            // A text shows who sent it by name when People knows the number.
+            // The app's icon; without one, the picture the app sent.
+            toast.show(id, app, sms ? comp.contactName(summary) : summary, body,
+                       (n && shell.iconFor(n.desktop_entry)) || icon || (n && n.image) || "")
         }
     }
 
@@ -176,7 +290,13 @@ WaylandCompositor {
     ListModel { id: windows }
 
     XdgShell {
-        onToplevelCreated: (toplevel, xdgSurface) => {
+        // The app id and title come right after the window itself: decide
+        // once they are in whether this is a clipboard helper or an app.
+        onToplevelCreated: (toplevel, xdgSurface) => Qt.callLater(() => {
+            if (clipboardHelper.isHelper(toplevel.appId, toplevel.title)) clipboardHelper.take(xdgSurface)
+            else adoptWindow(toplevel, xdgSurface)
+        })
+        function adoptWindow(toplevel, xdgSurface) {
             console.info("mosaic-shell: window opened:", toplevel.appId || "(app id not set yet)")
             toplevel.appIdChanged.connect(() => {
                 console.info("mosaic-shell: app id:", toplevel.appId)
@@ -227,6 +347,10 @@ WaylandCompositor {
             shell.showWindow(windows.count - 1)
         }
     }
+
+    // Screen capture for screen sharing (xdg-desktop-portal-wlr) and
+    // screenshot tools (grim): wlr-screencopy, cpp/screencopy.cpp.
+    ScreencopyManager {}
 
     // On-screen keyboard for apps: they ask for text input over these
     // protocols and the shell's keyboard (below) types into them.
@@ -296,9 +420,31 @@ WaylandCompositor {
             // leaves the window colour out, and the light theme's is white.
             Rectangle { anchors.fill: parent; color: Theme.background }
 
+            // Lupa: watches for two-finger double taps over everything; the
+            // shell below is drawn zoomed and moved by it.
+            Magnifier {
+                id: lens
+                anchors.fill: parent
+                z: 10000
+                on: prefs.magnifier
+            }
+
             Item {
                 id: shell
                 anchors.fill: parent
+
+                // wl-copy / wl-paste windows: focus out of sight, then back to the app.
+                ClipboardHelper {
+                    id: clipboardHelper
+                    refocus: () => {
+                        const item = windowItems.itemAt(shell.current)
+                        if (item && shell.mode === "app") item.takeFocus()
+                    }
+                }
+                transform: [
+                    Scale { xScale: lens.factor; yScale: lens.factor },
+                    Translate { x: -lens.panX; y: -lens.panY }
+                ]
 
                 // The app area without the keyboard, in real logical units.
                 function baseClientSize() {
@@ -892,6 +1038,9 @@ WaylandCompositor {
                             () => save("alarm"),
                             () => { alarmBanner.dismiss(); pages.toStart(); start.contentY = Math.max(0, start.contentHeight - start.height) },
                             () => save("start-end"),
+                            () => { start.contentY = 0; lens.on = true; lens.toggle(120, 300) },
+                            () => save("magnifier"),
+                            () => { lens.on = Qt.binding(() => prefs.magnifier) },
                             () => firstRun.show(),
                             () => save("firstrun"),
                             () => firstRun.step = 1,
@@ -994,6 +1143,9 @@ WaylandCompositor {
                     // above the navigation bar: keep it from showing there.
                     clip: true
 
+                    // Key clicks (Configurações > Teclado > Sons das teclas).
+                    KeyClick {}
+
                     InputPanel {
                         id: keyboard
                         width: parent.width
@@ -1046,6 +1198,7 @@ WaylandCompositor {
                     running: true
                     repeat: true
                     triggeredOnStart: true
+                    property string lastBackup: ""
                     onTriggered: {
                         const now = new Date()
                         const due = JSON.parse(schedule.check(now.getDay(), now.getHours(), now.getMinutes(),
@@ -1055,6 +1208,12 @@ WaylandCompositor {
                                                detail: a.label || "", sound: a.sound.startsWith("/") ? "file://" + a.sound : a.sound })
                         for (const r of due.reminders || [])
                             alarmBanner.ring({ kind: "reminder", title: r.title, detail: r.body || "", sound: "" })
+                        // Automatic backup, once a night at 3:00.
+                        const today = now.toDateString()
+                        if (prefs.backupAuto && now.getHours() === 3 && now.getMinutes() === 0 && lastBackup !== today) {
+                            lastBackup = today
+                            apps.runBackground("mosaic-settings --backup")
+                        }
                     }
                 }
 
