@@ -1,6 +1,6 @@
 // Windows Phone style layout for Mosaic (see qml/keyboard/README.md).
 // Geometry from the Windows Phone 8 keyboard: ten keys a row, shift and
-// backspace one and a half, then "&123 , space . enter" on the bottom row.
+// backspace one and a half, then "&123 , 🙂 space . enter" on the bottom row.
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
@@ -145,7 +145,12 @@ KeyboardLayout {
             text: ","
             alternativeKeys: ",;:"
         }
-        SpaceKey { weight: 400 }
+        // Emoji key, as on the phone: tap for 🙂, hold for the others.
+        Key {
+            text: "🙂"
+            alternativeKeys: ["🙂", "😂", "😍", "😘", "😉", "😢", "👍", "🙏", "❤️"]
+        }
+        SpaceKey { weight: 300 }
         Key {
             key: Qt.Key_Period
             text: "."

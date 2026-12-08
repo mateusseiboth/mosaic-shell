@@ -69,6 +69,9 @@ WaylandCompositor {
         // Word suggestions come from the default (Hunspell) input method.
         property bool keyboardPrediction: true
         onKeyboardPredictionChanged: VirtualKeyboardSettings.defaultInputMethodDisabled = !keyboardPrediction
+        // "Primeira letra da frase em maiúscula" off: no automatic capitals anywhere.
+        property bool keyboardCapitalize: true
+        onKeyboardCapitalizeChanged: VirtualKeyboardSettings.inputMethodHints = keyboardCapitalize ? Qt.ImhNone : Qt.ImhNoAutoUppercase
         // Action Center quick actions, in order; empty = the default set.
         property var quickActions: []
         property bool rotationLock: false
@@ -112,6 +115,7 @@ WaylandCompositor {
             quiet = bool("quiet", false)
             setList("keyboardLayouts", list("keyboard_layouts"))
             keyboardPrediction = bool("keyboard_prediction", true)
+            keyboardCapitalize = bool("keyboard_capitalize", true)
             setList("quickActions", list("quick_actions"))
             rotationLock = bool("rotation_lock", false)
             startColumns = num("start_columns", 4) === 6 ? 6 : 4
