@@ -9,5 +9,7 @@ export QT_IM_MODULES=qtvirtualkeyboard
 export QT_VIRTUALKEYBOARD_STYLE=mosaic
 export QT_VIRTUALKEYBOARD_LAYOUT_PATH="$PWD/qml/keyboard/layouts"
 export QT_QPA_PLATFORM=xcb
+# The Word Flow tests read the word lists from disk.
+export QML_XHR_ALLOW_FILE_READ=1
 exec xvfb-run -a -s "-screen 0 1080x1920x24" \
     qmltestrunner -import qml/keyboard -import ../mosaic-controls/qml -input tests/qml "$@"

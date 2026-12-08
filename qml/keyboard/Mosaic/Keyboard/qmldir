@@ -1,5 +1,10 @@
 module Mosaic.Keyboard
 singleton KeyboardPrefs 1.0 KeyboardPrefs.qml
+singleton WordFlowState 1.0 WordFlowState.qml
 SpaceBar 1.0 SpaceBar.qml
+FlowKey 1.0 FlowKey.qml
 KeyClick 1.0 KeyClick.qml
+WordFlowBar 1.0 WordFlowBar.qml
+WordFlowTrail 1.0 WordFlowTrail.qml
 Gestures 1.0 gestures.js
+WordFlow 1.0 wordflow.js

@@ -14,87 +14,87 @@ KeyboardLayout {
 
     // Hold a vowel for its accents, c for ç (as on the phone).
     KeyboardRow {
-        Key {
+        FlowKey {
             key: Qt.Key_Q
             text: "q"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_W
             text: "w"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_E
             text: "e"
             alternativeKeys: "eéêèë"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_R
             text: "r"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_T
             text: "t"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_Y
             text: "y"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_U
             text: "u"
             alternativeKeys: "uúüùû"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_I
             text: "i"
             alternativeKeys: "iíìîï"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_O
             text: "o"
             alternativeKeys: "oóôõòö"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_P
             text: "p"
         }
     }
     KeyboardRow {
         FillerKey { weight: 50 }
-        Key {
+        FlowKey {
             key: Qt.Key_A
             text: "a"
             alternativeKeys: "aáàâãä"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_S
             text: "s"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_D
             text: "d"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_F
             text: "f"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_G
             text: "g"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_H
             text: "h"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_J
             text: "j"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_K
             text: "k"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_L
             text: "l"
         }
@@ -102,33 +102,33 @@ KeyboardLayout {
     }
     KeyboardRow {
         ShiftKey { weight: 150 }
-        Key {
+        FlowKey {
             key: Qt.Key_Z
             text: "z"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_X
             text: "x"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_C
             text: "c"
             alternativeKeys: "cç"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_V
             text: "v"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_B
             text: "b"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_N
             text: "n"
             alternativeKeys: "nñ"
         }
-        Key {
+        FlowKey {
             key: Qt.Key_M
             text: "m"
         }

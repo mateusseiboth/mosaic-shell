@@ -57,6 +57,7 @@ WaylandCompositor {
     // section [shell] (the full list is in mosaic-settings' README):
     //   screen_timeout, quiet, keyboard_layouts, keyboard_prediction,
 //   keyboard_capitalize, keyboard_double_space_period, keyboard_sound,
+//   keyboard_word_flow,
 //   quick_actions, rotation_lock,
     //   start_columns, start_background, lock_background, lock_notifications,
     //   night_light(_schedule/_strength/_start/_end), clock_24h,
@@ -81,6 +82,9 @@ WaylandCompositor {
         property bool keyboardDoubleSpacePeriod: true
         onKeyboardDoubleSpacePeriodChanged: KeyboardPrefs.doubleSpacePeriod = keyboardDoubleSpacePeriod
         property bool keyboardSound: true
+        // Word Flow: trace words across the letters.
+        property bool keyboardWordFlow: true
+        onKeyboardWordFlowChanged: WordFlowState.enabled = keyboardWordFlow
         readonly property bool keyClicks: keyboardSound && !quiet
         onKeyClicksChanged: KeyboardPrefs.sound = keyClicks
         // Action Center quick actions, in order; empty = the default set.
@@ -133,6 +137,7 @@ WaylandCompositor {
             keyboardCapitalize = bool("keyboard_capitalize", true)
             keyboardDoubleSpacePeriod = bool("keyboard_double_space_period", true)
             keyboardSound = bool("keyboard_sound", true)
+            keyboardWordFlow = bool("keyboard_word_flow", true)
             setList("quickActions", list("quick_actions"))
             rotationLock = bool("rotation_lock", false)
             startColumns = num("start_columns", 4) === 6 ? 6 : 4
