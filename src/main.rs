@@ -26,9 +26,13 @@ fn main() {
     // SAFETY: set before any other thread starts.
     unsafe { std::env::set_var("QML_XHR_ALLOW_FILE_READ", "1") };
     // The shell's own keyboard, which also types into apps (text-input).
-    if std::env::var_os("QT_IM_MODULE").is_none() {
-        // SAFETY: as above.
-        unsafe { std::env::set_var("QT_IM_MODULE", "qtvirtualkeyboard") };
+    // Always ours: as the compositor the shell is the input method for every
+    // app. QT_IM_MODULES (Qt 6.7+) wins over QT_IM_MODULE, and a desktop
+    // session sets both to ibus.
+    // SAFETY: as above.
+    unsafe {
+        std::env::set_var("QT_IM_MODULE", "qtvirtualkeyboard");
+        std::env::set_var("QT_IM_MODULES", "qtvirtualkeyboard");
     }
     // Windows Phone style keyboard (qml/keyboard/.../Styles/mosaic).
     if std::env::var_os("QT_VIRTUALKEYBOARD_STYLE").is_none() {

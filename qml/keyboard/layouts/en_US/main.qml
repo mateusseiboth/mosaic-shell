@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Components
+import Mosaic.Keyboard
 import QtQuick.VirtualKeyboard.Settings
 
 KeyboardLayout {
@@ -150,7 +151,7 @@ KeyboardLayout {
             text: "🙂"
             alternativeKeys: ["🙂", "😂", "😍", "😘", "😉", "😢", "👍", "🙏", "❤️"]
         }
-        SpaceKey { weight: 300 }
+        SpaceBar { weight: 300 }
         Key {
             key: Qt.Key_Period
             text: "."

@@ -1,0 +1,5 @@
+module Mosaic.Keyboard
+singleton KeyboardPrefs 1.0 KeyboardPrefs.qml
+SpaceBar 1.0 SpaceBar.qml
+KeyClick 1.0 KeyClick.qml
+Gestures 1.0 gestures.js

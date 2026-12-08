@@ -9,6 +9,7 @@ import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import QtWayland.Compositor.PresentationTime
 import Mosaic.Shell
+import Mosaic.Keyboard
 
 // The shell is the Wayland compositor: apps are its clients, and their
 // windows are QML items we can animate (turnstile in, back to Start...).
@@ -54,7 +55,9 @@ WaylandCompositor {
 
     // Shell preferences shared with Settings: ~/.config/mosaic/shell.ini,
     // section [shell] (the full list is in mosaic-settings' README):
-    //   screen_timeout, quiet, keyboard_layouts, quick_actions, rotation_lock,
+    //   screen_timeout, quiet, keyboard_layouts, keyboard_prediction,
+//   keyboard_capitalize, keyboard_double_space_period, keyboard_sound,
+//   quick_actions, rotation_lock,
     //   start_columns, start_background, lock_background, lock_notifications,
     //   night_light(_schedule/_strength/_start/_end), clock_24h,
     //   notification_sound
@@ -73,6 +76,13 @@ WaylandCompositor {
         // "Primeira letra da frase em maiúscula" off: no automatic capitals anywhere.
         property bool keyboardCapitalize: true
         onKeyboardCapitalizeChanged: VirtualKeyboardSettings.inputMethodHints = keyboardCapitalize ? Qt.ImhNone : Qt.ImhNoAutoUppercase
+        // Two quick spaces type ". "; key clicks, quiet on silent (both read
+        // by qml/keyboard through KeyboardPrefs).
+        property bool keyboardDoubleSpacePeriod: true
+        onKeyboardDoubleSpacePeriodChanged: KeyboardPrefs.doubleSpacePeriod = keyboardDoubleSpacePeriod
+        property bool keyboardSound: true
+        readonly property bool keyClicks: keyboardSound && !quiet
+        onKeyClicksChanged: KeyboardPrefs.sound = keyClicks
         // Action Center quick actions, in order; empty = the default set.
         property var quickActions: []
         property bool rotationLock: false
@@ -121,6 +131,8 @@ WaylandCompositor {
             setList("keyboardLayouts", list("keyboard_layouts"))
             keyboardPrediction = bool("keyboard_prediction", true)
             keyboardCapitalize = bool("keyboard_capitalize", true)
+            keyboardDoubleSpacePeriod = bool("keyboard_double_space_period", true)
+            keyboardSound = bool("keyboard_sound", true)
             setList("quickActions", list("quick_actions"))
             rotationLock = bool("rotation_lock", false)
             startColumns = num("start_columns", 4) === 6 ? 6 : 4
@@ -993,6 +1005,9 @@ WaylandCompositor {
                     // The hidden keyboard waits just below the rotor, which ends
                     // above the navigation bar: keep it from showing there.
                     clip: true
+
+                    // Key clicks (Configurações > Teclado > Sons das teclas).
+                    KeyClick {}
 
                     InputPanel {
                         id: keyboard
