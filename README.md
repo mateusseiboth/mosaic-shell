@@ -34,6 +34,11 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 | [mosaic-calculator](https://github.com/mateusseiboth/mosaic-calculator) | Calculadora |
 | [mosaic-weather](https://github.com/mateusseiboth/mosaic-weather) | Clima: now, daily and hourly forecast |
 | [mosaic-files](https://github.com/mateusseiboth/mosaic-files) | Arquivos: phone and SD card |
+| [mosaic-mail](https://github.com/mateusseiboth/mosaic-mail) | Email: IMAP/SMTP accounts, conversations |
+| [mosaic-notes](https://github.com/mateusseiboth/mosaic-notes) | Notas: notebooks, lists, checklists |
+| [mosaic-recorder](https://github.com/mateusseiboth/mosaic-recorder) | Gravador de voz |
+| [mosaic-maps](https://github.com/mateusseiboth/mosaic-maps) | Mapas: OpenStreetMap, search, directions |
+| [mosaic-store](https://github.com/mateusseiboth/mosaic-store) | Loja: Flathub apps through Flatpak, Waydroid apps |
 | [mosaic-camera](https://github.com/mateusseiboth/mosaic-camera) | Câmera |
 | [mosaic-photos](https://github.com/mateusseiboth/mosaic-photos) | Fotos |
 | [mosaic-music](https://github.com/mateusseiboth/mosaic-music) | Música |
