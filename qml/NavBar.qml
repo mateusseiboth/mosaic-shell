@@ -2,10 +2,14 @@ import QtQuick
 import Mosaic.Controls
 
 // On-screen navigation bar: back, start, search (WP 10 Mobile style).
+// Black with white glyphs in both themes, as on the phone.
 Rectangle {
     id: bar
     color: "#000000"
     height: 48
+
+    // Sideways apps: the icons turn with them (the bar stays on its edge).
+    property real iconRotation: 0
 
     signal back()
     signal backHeld()
@@ -24,8 +28,15 @@ Rectangle {
             width: 64; height: 40; radius: 20
             color: "#33ffffff"
             opacity: ma.pressed ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
         }
-        Item { id: holder; anchors.centerIn: parent; width: 22; height: 22 }
+        Item {
+            id: holder
+            anchors.centerIn: parent
+            width: 22; height: 22
+            rotation: bar.iconRotation
+            Behavior on rotation { RotationAnimation { duration: Theme.durationTurnstile; direction: RotationAnimation.Shortest } }
+        }
         MouseArea {
             id: ma
             anchors.fill: parent
@@ -40,12 +51,7 @@ Rectangle {
         NavButton {
             onTapped: bar.back()
             onHeld: bar.backHeld()
-            Text {
-                anchors.centerIn: parent
-                text: "←"
-                color: Theme.foreground
-                font.pixelSize: 24
-            }
+            Icon { anchors.centerIn: parent; name: "arrow_left"; size: 22; color: "#ffffff" }
         }
 
         // Start: our own mark (one wide and two small tiles), not a Microsoft logo.
@@ -53,29 +59,15 @@ Rectangle {
             onTapped: bar.home()
             Item {
                 anchors.fill: parent
-                Rectangle { x: 0; y: 0; width: 22; height: 10; color: Theme.foreground }
-                Rectangle { x: 0; y: 12; width: 10; height: 10; color: Theme.foreground }
-                Rectangle { x: 12; y: 12; width: 10; height: 10; color: Theme.foreground }
+                Rectangle { x: 0; y: 0; width: 22; height: 10; color: "#ffffff" }
+                Rectangle { x: 0; y: 12; width: 10; height: 10; color: "#ffffff" }
+                Rectangle { x: 12; y: 12; width: 10; height: 10; color: "#ffffff" }
             }
         }
 
         NavButton {
             onTapped: bar.search()
-            Item {
-                anchors.fill: parent
-                Rectangle {
-                    width: 15; height: 15; radius: 7.5
-                    color: "transparent"
-                    border.color: Theme.foreground
-                    border.width: 2
-                }
-                Rectangle {
-                    x: 13; y: 15; width: 9; height: 2.5
-                    color: Theme.foreground
-                    rotation: 45
-                    transformOrigin: Item.Left
-                }
-            }
+            Icon { anchors.centerIn: parent; name: "search"; size: 22; color: "#ffffff" }
         }
     }
 }

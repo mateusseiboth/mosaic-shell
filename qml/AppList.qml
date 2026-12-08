@@ -13,6 +13,12 @@ Item {
 
     readonly property bool menuOpen: menu.appIndex >= 0
 
+    function firstRowOf(letter) {
+        for (let i = 0; i < model.count; i++)
+            if (model.get(i).letter === letter) return i
+        return -1
+    }
+
     function letterOf(name) {
         const c = name.normalize("NFD").charAt(0).toLowerCase()
         return (c >= "a" && c <= "z") ? c : "#"
@@ -35,6 +41,8 @@ Item {
         const key = r => r.letter === "#" ? " " : r.letter
         rows.sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name, Qt.locale().name, { sensitivity: "base" }))
         for (const r of rows) model.append(r)
+        // A rebuilt model scrolls to its first row, hiding the search box above it.
+        list.positionViewAtBeginning()
     }
     Connections {
         target: root.apps
@@ -46,8 +54,13 @@ Item {
     function openMenuFor(row) {
         if (row < 0 || row >= model.count) return
         const item = list.itemAtIndex(row)
-        menu.appIndex = model.get(row).appIndex
-        menu.y = item ? Math.min(root.height - menu.height, item.mapToItem(root, 0, 0).y + item.height) : root.height / 3
+        openMenuAt(model.get(row).appIndex, item)
+    }
+    // The menu opens under the row, or above the bottom edge when there is no room.
+    function openMenuAt(appIndex, item) {
+        menu.appIndex = appIndex
+        const below = item ? item.mapToItem(root, 0, 0).y + item.height : root.height / 3
+        menu.y = Math.min(root.height - menu.height, below)
     }
     function closeMenu() { menu.appIndex = -1 }
 
@@ -61,10 +74,7 @@ Item {
         property int modelRow: -1
         height: 60
         onClicked: root.launch(appIndex, name, icon)
-        onPressAndHold: {
-            if (modelRow >= 0) root.openMenuFor(modelRow)
-            else { menu.appIndex = appIndex; menu.y = row.mapToItem(root, 0, 0).y + row.height }
-        }
+        onPressAndHold: modelRow >= 0 ? root.openMenuFor(modelRow) : root.openMenuAt(appIndex, row)
 
         Rectangle {
             id: badge
@@ -101,57 +111,60 @@ Item {
             font.pixelSize: Theme.fontMediumLarge
         }
     }
-    Column {
-        id: top
-        y: 26
-        width: root.width
-        spacing: 4
-        Item { width: 1; height: Theme.margin }
-        TextBox {
-            id: searchBox
-            x: Theme.margin
-            width: parent.width - Theme.margin * 2
-            placeholder: "Pesquisar"
-            onTextChanged: search.text = text
-        }
-        Item { width: 1; height: Theme.margin }
-
-        // Newly installed apps, only when not searching.
-        Text {
-            visible: recentRepeater.count > 0 && search.text.length === 0
-            x: Theme.margin
-            height: 34
-            verticalAlignment: Text.AlignVCenter
-            text: "Adicionados recentemente"
-            color: Theme.foreground
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontNormal
-            font.weight: Font.DemiBold
-        }
-        Repeater {
-            id: recentRepeater
-            model: search.text.length === 0 && root.apps ? root.apps.recent : []
-            delegate: AppRow {
-                required property string modelData
-                readonly property int idx: root.apps.ids.indexOf(modelData)
-                width: root.width
-                visible: idx >= 0
-                name: idx >= 0 ? root.apps.names[idx] : ""
-                icon: idx >= 0 ? (root.apps.icons[idx] || "") : ""
-                glyph: idx >= 0 ? (root.apps.glyphs[idx] || "") : ""
-                appIndex: idx
-            }
-        }
-        Item { width: 1; height: recentRepeater.count > 0 && search.text.length === 0 ? Theme.margin : 0 }
-        }
-
     ListView {
         id: list
         anchors.fill: parent
-        anchors.topMargin: top.y + top.height
+        anchors.topMargin: 26
         model: model
         clip: true
         interactive: !root.menuOpen
+
+        // The search box and "Adicionados recentemente" scroll with the list.
+        header: Column {
+            id: top
+            width: ListView.view ? ListView.view.width : root.width
+            spacing: 4
+            // The recent apps arrive after the list: ListView keeps its first
+            // row in place and the header would grow upwards, out of sight.
+            onHeightChanged: list.positionViewAtBeginning()
+            Item { width: 1; height: Theme.margin }
+            TextBox {
+                id: searchBox
+                x: Theme.margin
+                width: parent.width - Theme.margin * 2
+                placeholder: "Pesquisar"
+                onTextChanged: search.text = text
+            }
+            Item { width: 1; height: Theme.margin }
+
+            // Newly installed apps, only when not searching.
+            Text {
+                visible: recentRepeater.count > 0 && search.text.length === 0
+                x: Theme.margin
+                height: 34
+                verticalAlignment: Text.AlignVCenter
+                text: "Adicionados recentemente"
+                color: Theme.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontNormal
+                font.weight: Font.DemiBold
+            }
+            Repeater {
+                id: recentRepeater
+                model: search.text.length === 0 && root.apps ? root.apps.recent : []
+                delegate: AppRow {
+                    required property string modelData
+                    readonly property int idx: root.apps.ids.indexOf(modelData)
+                    width: root.width
+                    visible: idx >= 0
+                    name: idx >= 0 ? root.apps.names[idx] : ""
+                    icon: idx >= 0 ? (root.apps.icons[idx] || "") : ""
+                    glyph: idx >= 0 ? (root.apps.glyphs[idx] || "") : ""
+                    appIndex: idx
+                }
+            }
+            Item { width: 1; height: recentRepeater.count > 0 && search.text.length === 0 ? Theme.margin : 0 }
+        }
 
         section.property: "letter"
         section.delegate: Tilt {
@@ -244,7 +257,7 @@ Item {
         id: jump
         property bool open: false
         anchors.fill: parent
-        color: "#e6000000"
+        color: Theme.light ? "#e6ffffff" : "#e6000000"
         visible: opacity > 0
         opacity: open ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -271,13 +284,10 @@ Item {
                     tiltEnabled: has
                     onClicked: {
                         if (!has) return
-                        for (let i = 0; i < model.count; i++)
-                            if (model.get(i).letter === cellRect.modelData) {
-                                list.positionViewAtIndex(i, ListView.Beginning)
-                                // Leave room for the section header above the first app.
-                                list.contentY -= 64
-                                break
-                            }
+                        // ListView counts a section header as part of its first
+                        // item, so Beginning already shows the letter tile on top.
+                        const first = root.firstRowOf(cellRect.modelData)
+                        if (first >= 0) list.positionViewAtIndex(first, ListView.Beginning)
                         jump.open = false
                     }
                     Rectangle {
@@ -288,7 +298,7 @@ Item {
                         anchors.left: parent.left; anchors.bottom: parent.bottom
                         anchors.margins: 8
                         text: cellRect.modelData
-                        color: cellRect.has ? Theme.foreground : "#555"
+                        color: cellRect.has ? "#ffffff" : (Theme.light ? Theme.disabled : "#555555")
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontLarge
                         font.weight: Font.Light

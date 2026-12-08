@@ -34,6 +34,9 @@ pub struct Status {
     /// Torch LED (/sys/class/leds/*torch*|*flash*) present / lit.
     pub torch_available: bool,
     pub torch_on: bool,
+    /// power-profiles-daemon present / its power-saver profile on.
+    pub saver_available: bool,
+    pub battery_saver: bool,
 }
 
 impl Default for Status {
@@ -55,6 +58,8 @@ impl Default for Status {
             no_sim: false,
             torch_available: false,
             torch_on: false,
+            saver_available: false,
+            battery_saver: false,
         }
     }
 }
@@ -74,6 +79,8 @@ pub enum Command {
     MobileData(bool),
     /// Screen off (backlight 0, remembering the level) or back on.
     Screen(bool),
+    /// power-profiles-daemon's power-saver profile on or off.
+    BatterySaver(bool),
 }
 
 /// Backlight level before the screen went off.
@@ -99,8 +106,10 @@ async fn managed_objects(c: &Connection, dest: &str, path: &str) -> zbus::Result
 }
 
 pub async fn read(c: Option<&Connection>) -> Status {
-    let mut s = Status::default();
-    s.brightness = read_backlight().map(|(cur, max, _)| cur as f64 / max as f64).unwrap_or(-1.0);
+    let mut s = Status {
+        brightness: read_backlight().map(|(cur, max, _)| cur as f64 / max as f64).unwrap_or(-1.0),
+        ..Status::default()
+    };
     if let Some(t) = torch() {
         s.torch_available = true;
         s.torch_on = fs::read_to_string(t.join("brightness")).ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0) > 0;
@@ -110,6 +119,8 @@ pub async fn read(c: Option<&Connection>) -> Status {
         s.muted = m;
     }
     let Some(c) = c else { return s };
+
+    (s.saver_available, s.battery_saver) = crate::power_profile::read(c).await;
 
     // Battery
     if let Ok(p) = proxy(c, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice",
@@ -263,6 +274,7 @@ pub async fn apply(c: Option<&Connection>, cmd: Command) {
             }
             Command::VolumeStep(_) | Command::Volume(_) | Command::Mute(_) | Command::Torch(_) => Ok(()),
             Command::MobileData(on) => set_nm(c, "WwanEnabled", on).await,
+            Command::BatterySaver(on) => crate::power_profile::set_saver(c, on).await,
             Command::Screen(on) => {
                 use std::sync::atomic::Ordering;
                 let Some((cur, max, name)) = read_backlight() else { return Ok(()) };

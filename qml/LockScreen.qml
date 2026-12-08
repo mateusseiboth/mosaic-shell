@@ -13,23 +13,32 @@ Item {
     property bool locked: false
     property int battery: -1
     property bool charging: false
+    // Picture chosen in Configurações > Tela de bloqueio ("" = accent gradient).
+    property string background: ""
+    property bool showNotifications: true
+    property var media    // Media: music controls under the clock while something plays
 
     function showPin() { cover.slideTo(-height) }
     // For screenshots: the wrong-PIN state without asking PAM.
     function showRejected() { message.text = "PIN incorreto. Tente novamente."; shake.restart() }
 
     function lockNow() {
+        callOverride = false
         cover.y = 0
         pin.text = ""
         message.text = ""
         locked = true
     }
 
-    visible: locked
+    // A ringing call shows Telefone above the lock screen for a while.
+    property bool callOverride: false
+    // The lock screen just went away (Start's tiles come in, as on WP 8.1).
+    signal unlockedNow()
+    visible: locked && !callOverride
     focus: locked
 
     // Swallow every touch while locked.
-    MouseArea { anchors.fill: parent; enabled: lock.locked }
+    MouseArea { anchors.fill: parent; enabled: lock.visible }
 
     // ---- PIN page, revealed as the cover slides up.
     Rectangle {
@@ -120,7 +129,7 @@ Item {
     SequentialAnimation {
         id: leave
         NumberAnimation { target: lock; property: "opacity"; to: 0; duration: Theme.durationNormal }
-        ScriptAction { script: { lock.locked = false; lock.opacity = 1; pin.text = "" } }
+        ScriptAction { script: { lock.locked = false; lock.opacity = 1; pin.text = ""; lock.unlockedNow() } }
     }
 
     // ---- Cover: clock, date and notification icons over the accent.
@@ -131,6 +140,14 @@ Item {
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.darker(Theme.accent, 1.6) }
             GradientStop { position: 1.0; color: Qt.darker(Theme.accent, 3.5) }
+        }
+        Image {
+            anchors.fill: parent
+            visible: lock.background.length > 0
+            source: visible ? "file://" + lock.background : ""
+            sourceSize: Qt.size(lock.width * 2, lock.height * 2)
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
         }
 
         Column {
@@ -144,13 +161,23 @@ Item {
                 visible: lock.battery >= 0 && (lock.charging || lock.battery <= 20)
                 leftPadding: 4
                 text: (lock.charging ? "Carregando · " : "Bateria fraca · ") + lock.battery + "%"
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontNormal
             }
 
+            MediaControls {
+                width: lock.width - Theme.pageMargin * 2
+                height: implicitHeight
+                media: lock.media
+                foreground: "#ffffff"
+                subtle: "#ccffffff"
+                pressedGlyph: "#000000"
+            }
+
             // One icon per app with notifications, and how many.
             Row {
+                visible: lock.showNotifications
                 spacing: 18
                 Repeater {
                     model: {
@@ -175,7 +202,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.count
-                            color: Theme.foreground
+                            color: "#ffffff"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontNormal
                         }

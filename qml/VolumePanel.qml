@@ -7,6 +7,7 @@ Item {
     id: panel
 
     property var status    // SystemStatus
+    property var media     // Media: what is playing, under the slider
     property bool shown: false
 
     function step(delta) {
@@ -23,7 +24,8 @@ Item {
     Rectangle {
         id: banner
         width: parent.width
-        height: 96
+        // Not mediaRow.visible: that follows this panel's own visibility (a binding loop).
+        height: 96 + (panel.media && panel.media.available ? mediaRow.height + 10 : 0)
         color: Theme.chrome
         y: panel.shown ? 0 : -height - 4
         Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
@@ -67,7 +69,16 @@ Item {
                 anchors.centerIn: parent
                 name: panel.status && panel.status.muted ? "speaker_mute" : "speaker_2"
                 size: 18
+                color: panel.status && panel.status.muted ? "#ffffff" : Theme.foreground
             }
+        }
+        MediaControls {
+            id: mediaRow
+            x: Theme.pageMargin
+            y: 92
+            width: parent.width - Theme.pageMargin * 2
+            height: implicitHeight
+            media: panel.media
         }
         Slider {
             x: Theme.pageMargin

@@ -233,8 +233,20 @@ fn recolor_white(svg: &str) -> String {
 /// Start `app` as a client of our compositor (`socket` = its WAYLAND_DISPLAY).
 /// `on_early_exit` runs if it dies within a few seconds with an error (not
 /// installed, crashed at start), so the shell can leave the splash.
+/// The X11 display apps should see: xwayland-satellite's, started by
+/// mosaic-session (MOSAIC_XWAYLAND_DISPLAY). Without it apps get none, which
+/// also keeps them off the host's X server when the shell runs nested.
+pub fn x11_display(mosaic_xwayland: Option<&str>) -> Option<String> {
+    mosaic_xwayland.map(str::trim).filter(|d| d.starts_with(':')).map(String::from)
+}
+
 pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
-    let mut child = Command::new("/bin/sh")
+    let mut command = Command::new("/bin/sh");
+    match x11_display(std::env::var("MOSAIC_XWAYLAND_DISPLAY").ok().as_deref()) {
+        Some(display) => command.env("DISPLAY", display),
+        None => command.env_remove("DISPLAY"),
+    };
+    let mut child = command
         .arg("-c")
         .arg(format!("exec {}", app.exec))
         .env("WAYLAND_DISPLAY", socket)
@@ -242,8 +254,6 @@ pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) 
         .env("GDK_BACKEND", "wayland")
         .env("SDL_VIDEODRIVER", "wayland")
         .env("MOZ_ENABLE_WAYLAND", "1")
-        // Keep apps off the host's X server when running nested.
-        .env_remove("DISPLAY")
         // The shell's own scaling and eglfs settings are not for its clients:
         // they scale by the output's scale factor instead.
         .env_remove("QT_SCALE_FACTOR")
@@ -271,3 +281,21 @@ pub fn launch(app: &App, socket: &str, on_early_exit: Box<dyn FnOnce() + Send>) 
 }
 
 use std::os::unix::process::CommandExt;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_get_the_satellite_display_when_there_is_one() {
+        assert_eq!(x11_display(Some(":12")), Some(":12".into()));
+        assert_eq!(x11_display(Some(" :12 ")), Some(":12".into()));
+    }
+
+    #[test]
+    fn no_satellite_means_no_x11_display() {
+        assert_eq!(x11_display(None), None);
+        assert_eq!(x11_display(Some("")), None);
+        assert_eq!(x11_display(Some("wayland-0")), None);
+    }
+}

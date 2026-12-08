@@ -15,9 +15,12 @@ fn main() {
         QmlFile::from("qml/PowerCurtain.qml"),
         QmlFile::from("qml/SearchPanel.qml"),
         QmlFile::from("qml/PolkitDialog.qml"),
+        QmlFile::from("qml/AlarmBanner.qml"),
+        QmlFile::from("qml/MediaControls.qml"),
+        QmlFile::from("qml/FirstRun.qml"),
     ];
     CxxQtBuilder::new_qml_module(QmlModule::new("Mosaic.Shell").qml_files(files))
         .qt_module("Quick")
-        .files(["src/bridge.rs", "src/bridge_system.rs"])
+        .files(["src/bridge.rs", "src/bridge_system.rs", "src/bridge_schedule.rs"])
         .build();
 }

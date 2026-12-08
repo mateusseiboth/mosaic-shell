@@ -11,19 +11,30 @@ Flickable {
     id: start
 
     property var apps        // AppModel
+    // Live counts per desktop id (notifications not yet seen), from the shell.
+    property var counts: ({})
     // WP 8.1 metrics (×0.9): 24 px page margin, 12 px between tiles.
     property real margin: 21.6
     property real gap: 10.8
-    readonly property real cell: (width - margin * 2 - gap * 3) / 4
+    // 4 small-tile columns (two medium tiles across), or 6 with "mostrar mais
+    // blocos" (three medium tiles across, as WP 8.1).
+    property int columns: 4
+    readonly property real cell: (width - margin * 2 - gap * (columns - 1)) / columns
+    onColumnsChanged: pack()
+    // Start background (WP 8.1): tiles turn into windows onto this picture,
+    // which stays put while the tiles scroll over it. "" = plain accent tiles.
+    property string background: ""
 
     signal launch(int appIndex, string title, string icon)
     signal showAllApps()
+    // The clock tile opens the alarms app.
+    signal openClock()
 
     contentWidth: width
     contentHeight: grid.y + grid.height + 80
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.DragOverBounds
-    interactive: !dragging
+    interactive: !tileDragging
 
     // ---- Layout: one row per tile, in order. Packing fills row/col.
     // Roles: kind ("clock" | "app"), appId (desktop id), app (index in AppModel), size, row, col.
@@ -53,6 +64,15 @@ Flickable {
         return out
     }
 
+    // Every row carries the same roles (ListModel needs that); pins keep
+    // their own title, icon, command and back text.
+    function makeRow(kind, appId, app, size, pin) {
+        const p = pin || {}
+        return { kind: kind, appId: appId, app: app, size: size || "medium", row: 0, col: 0,
+                 pinTitle: p.title || "", pinIcon: p.icon || "", pinExec: p.exec || "",
+                 pinBack: (p.back || []).join("\n") }
+    }
+
     function load() {
         let saved = null
         try {
@@ -65,12 +85,16 @@ Flickable {
         tiles.clear()
         for (const t of list) {
             if (t.id === "mosaic:clock") {
-                tiles.append({ kind: "clock", appId: t.id, app: -1, size: t.size || "medium", row: 0, col: 0 })
+                tiles.append(makeRow("clock", t.id, -1, t.size))
+                continue
+            }
+            if (t.id.startsWith("pin:")) {
+                tiles.append(makeRow("pin", t.id, -1, t.size, t))
                 continue
             }
             const i = apps.ids.indexOf(t.id)
             if (i < 0) continue   // uninstalled: drop it
-            tiles.append({ kind: "app", appId: t.id, app: i, size: t.size || "medium", row: 0, col: 0 })
+            tiles.append(makeRow("app", t.id, i, t.size))
         }
         pack()
         if (!saved && apps.ids.length > 0) save()
@@ -79,7 +103,14 @@ Flickable {
     property bool saving: false
     function save() {
         const out = []
-        for (let i = 0; i < tiles.count; i++) out.push({ id: tiles.get(i).appId, size: tiles.get(i).size })
+        for (let i = 0; i < tiles.count; i++) {
+            const t = tiles.get(i)
+            const entry = { id: t.appId, size: t.size }
+            if (t.kind === "pin")
+                Object.assign(entry, { title: t.pinTitle, icon: t.pinIcon, exec: t.pinExec,
+                                       back: t.pinBack ? t.pinBack.split("\n") : [] })
+            out.push(entry)
+        }
         saving = true
         apps.saveStartLayout(JSON.stringify({ version: 1, tiles: out }))
         saving = false
@@ -87,7 +118,7 @@ Flickable {
 
     function spanOf(size) { return size === "small" ? [1, 1] : size === "medium" ? [2, 2] : [4, 2] }
 
-    // First-fit packing into 4 columns, row by row, in model order.
+    // First-fit packing into `columns` columns, row by row, in model order.
     function pack() {
         const used = []
         const free = (r, c) => !(used[r] && used[r][c])
@@ -96,7 +127,7 @@ Flickable {
             const [w, h] = spanOf(tiles.get(i).size)
             let done = false
             for (let r = 0; !done; r++) {
-                for (let c = 0; c + w <= 4 && !done; c++) {
+                for (let c = 0; c + w <= start.columns && !done; c++) {
                     let ok = true
                     for (let dr = 0; dr < h && ok; dr++)
                         for (let dc = 0; dc < w && ok; dc++)
@@ -116,12 +147,31 @@ Flickable {
         rows = rowsUsed
     }
 
+    // Pin requests left by apps (~/.cache/mosaic/pins): a contact, a page…
+    function takePins() {
+        const pins = JSON.parse(apps.takePins())
+        for (const p of pins) {
+            const id = "pin:" + p.name
+            let known = false
+            for (let i = 0; i < tiles.count; i++) if (tiles.get(i).appId === id) known = true
+            if (!known) tiles.append(makeRow("pin", id, -1, "medium", p))
+        }
+        if (pins.length === 0) return
+        pack()
+        save()
+        pinned(pins[pins.length - 1].title)
+    }
+    signal pinned(string title)
+    // A pinned tile was tapped: run its command.
+    signal launchPin(string exec, string title, string icon)
+    Timer { interval: 2000; running: true; repeat: true; onTriggered: start.takePins() }
+
     // Pin from elsewhere (the app list): add as medium at the end.
     function pin(appId) {
         for (let i = 0; i < tiles.count; i++) if (tiles.get(i).appId === appId) return
         const i = apps.ids.indexOf(appId)
         if (i < 0) return
-        tiles.append({ kind: "app", appId: appId, app: i, size: "medium", row: 0, col: 0 })
+        tiles.append(makeRow("app", appId, i, "medium"))
         pack()
         save()
     }
@@ -136,10 +186,11 @@ Flickable {
     // ---- Edit mode
     property bool editing: false
     property int selected: -1
-    property bool dragging: false
+    // A tile is being dragged in edit mode (not Flickable.dragging).
+    property bool tileDragging: false
 
     function enterEdit(i) { editing = true; selected = i }
-    function exitEdit() { editing = false; selected = -1; dragging = false }
+    function exitEdit() { editing = false; selected = -1; tileDragging = false }
     function unpin(i) {
         tiles.remove(i)
         selected = -1
@@ -208,6 +259,10 @@ Flickable {
                 required property int row
                 required property int col
                 required property int index
+                required property string pinTitle
+                required property string pinIcon
+                required property string pinExec
+                required property string pinBack
 
                 cell: start.cell
                 gap: start.gap
@@ -217,12 +272,21 @@ Flickable {
                 z: dragActive ? 10 : 0
 
                 readonly property bool isClock: kind === "clock"
-                title: isClock ? "Relógio" : start.apps.names[app] || ""
-                icon: isClock ? "" : start.apps.icons[app] || ""
-                glyph: isClock ? "" : start.apps.glyphs[app] || ""
+                readonly property bool isPin: kind === "pin"
+                readonly property var live: start.live[appId] || ({})
+                title: isClock ? "Relógio" : isPin ? pinTitle : start.apps.names[app] || ""
+                icon: isClock ? "" : isPin ? pinIcon : start.apps.icons[app] || ""
+                glyph: isClock || isPin ? "" : start.apps.glyphs[app] || ""
                 frontText: isClock ? clock.time : ""
-                backText: isClock ? clock.date : (size === "small" ? "" : title)
+                // Only live tiles turn over; an app tile with nothing new stays put.
+                backText: size === "small" ? "" : isClock ? clock.date : isPin ? pinBack : (live.back || []).join("\n")
 
+                // The app's own count wins over the shell's unread notifications.
+                count: isClock || isPin ? 0 : (live.count || start.counts[appId] || 0)
+                background: start.background
+                // Where the picture's top-left corner is, in this tile's coordinates.
+                backgroundOrigin: Qt.point(-(grid.x + x), -(grid.y + y - start.contentY))
+                backgroundSize: Qt.size(start.width, start.height)
                 editing: start.editing
                 selected: start.editing && index === start.selected
 
@@ -232,11 +296,13 @@ Flickable {
                 turn: Math.max(0, Math.min(1, (start.turnProgress - delay) / 0.5)) * 90
 
                 onClicked: {
-                    if (start.editing) start.selected = index
-                    else if (!isClock) start.launch(app, title, icon)
+                    if (start.editing) { start.selected = index; return }
+                    if (isClock) { start.openClock(); return }
+                    if (isPin) { start.launchPin(pinExec, title, icon); return }
+                    start.launch(app, title, glyph || icon)
                 }
                 onPressAndHold: start.enterEdit(index)
-                onDragActiveChanged: start.dragging = dragActive
+                onDragActiveChanged: start.tileDragging = dragActive
                 onDragMoved: (cx, cy) => start.dragOver(cx, cy)
             }
         }
@@ -245,7 +311,7 @@ Flickable {
         Item {
             id: editButtons
             readonly property Item target: start.selected >= 0 ? repeater.itemAt(start.selected) : null
-            visible: target !== null && !start.dragging
+            visible: target !== null && !start.tileDragging
             x: target ? target.x : 0
             y: target ? target.y : 0
             width: target ? target.width : 0
@@ -266,7 +332,7 @@ Flickable {
                         anchors.centerIn: parent
                         name: eb.glyph
                         size: 18
-                        color: "#000000"
+                        color: Theme.background
                     }
                 }
             }
@@ -305,6 +371,11 @@ Flickable {
         }
     }
 
+    // Live tile data by desktop id (count, back lines): any app writes
+    // ~/.cache/mosaic/tiles/<desktop id>.json (see live_tiles.rs).
+    property var live: ({})
+    Timer { interval: 30000; running: true; repeat: true; triggeredOnStart: true; onTriggered: start.live = JSON.parse(start.apps.liveTiles()) }
+
     // Shared clock text for the live clock tile.
     QtObject {
         id: clock
@@ -316,5 +387,11 @@ Flickable {
             date = d.toLocaleDateString(Qt.locale(), "dddd\nd 'de' MMMM")
         }
     }
-    Timer { interval: 10000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.update() }
+    Timer {
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        interval: 1000 * (60 - new Date().getSeconds())
+        onTriggered: { clock.update(); interval = 1000 * (60 - new Date().getSeconds()) }
+    }
 }

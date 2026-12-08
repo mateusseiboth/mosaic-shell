@@ -14,7 +14,15 @@ Item {
     property string backText
     // Big text instead of the icon (e.g. the clock tile).
     property string frontText
+    // Live count (unread messages, missed calls…): next to the glyph on a
+    // medium or wide tile, in the corner of a small one, as on the phone.
+    property int count: 0
+    readonly property bool hasCount: count > 0 && frontText.length === 0
     property color tileColor: Theme.accent
+    // Start background picture seen through the tile (see StartScreen).
+    property string background: ""
+    property point backgroundOrigin: Qt.point(0, 0)
+    property size backgroundSize: Qt.size(0, 0)
     property real cell: 100
     property real gap: 6
 
@@ -29,6 +37,8 @@ Item {
     property bool selected: false
     readonly property bool dragActive: drag.active
     signal dragMoved(real cx, real cy)
+    // Editing shows every tile's front.
+    onEditingChanged: if (editing) flip.flipped = false
     property real dragX: 0
     property real dragY: 0
     property point grab: Qt.point(0, 0)
@@ -95,8 +105,22 @@ Item {
         front: Rectangle {
             anchors.fill: parent
             color: tile.tileColor
+            clip: tile.background.length > 0
+            Image {
+                visible: tile.background.length > 0
+                x: tile.backgroundOrigin.x
+                y: tile.backgroundOrigin.y
+                width: tile.backgroundSize.width
+                height: tile.backgroundSize.height
+                source: tile.background.length > 0 ? "file://" + tile.background : ""
+                sourceSize: Qt.size(tile.backgroundSize.width * 2, tile.backgroundSize.height * 2)
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+            }
             Image {
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: glyphImg.anchors.horizontalCenterOffset
                 anchors.verticalCenterOffset: tile.size === "small" ? 0 : -8
                 width: tile.size === "small" ? parent.width * 0.5 : Math.min(parent.width, parent.height) * 0.38
                 height: width
@@ -109,6 +133,8 @@ Item {
             Image {
                 id: glyphImg
                 anchors.centerIn: parent
+                // Room for the count on its right.
+                anchors.horizontalCenterOffset: tile.hasCount && tile.size !== "small" ? -countText.width / 2 - 4 : 0
                 anchors.verticalCenterOffset: tile.size === "small" ? 0 : -8
                 width: tile.size === "small" ? parent.width * 0.42 : Math.min(parent.width, parent.height) * 0.32
                 height: width
@@ -118,10 +144,30 @@ Item {
                 visible: tile.glyph.length > 0 && tile.frontText.length === 0
             }
             Text {
+                id: countText
+                visible: tile.hasCount && tile.size !== "small"
+                anchors.left: glyphImg.right
+                anchors.leftMargin: 8
+                anchors.verticalCenter: glyphImg.verticalCenter
+                text: tile.count > 99 ? "99+" : tile.count
+                color: "#ffffff"
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontExtraLarge
+                font.weight: Font.Light
+            }
+            Text {
+                visible: tile.hasCount && tile.size === "small"
+                anchors { right: parent.right; bottom: parent.bottom; margins: 5 }
+                text: tile.count > 99 ? "99+" : tile.count
+                color: "#ffffff"
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSmall
+            }
+            Text {
                 visible: tile.frontText.length > 0
                 anchors { left: parent.left; top: parent.top; margins: 10 }
                 text: tile.frontText
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? Theme.fontMedium : 44
                 font.weight: Font.Light
@@ -130,7 +176,7 @@ Item {
                 visible: tile.icon.length === 0 && tile.glyph.length === 0 && tile.frontText.length === 0
                 anchors.centerIn: parent
                 text: tile.title.charAt(0).toUpperCase()
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? 28 : 44
                 font.weight: Font.Light
@@ -140,7 +186,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                 text: tile.title
                 elide: Text.ElideRight
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSmall
             }
@@ -154,7 +200,7 @@ Item {
                 text: tile.backText
                 wrapMode: Text.Wrap
                 verticalAlignment: Text.AlignBottom
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? Theme.fontSmall : Theme.fontMedium
                 font.weight: Font.Light

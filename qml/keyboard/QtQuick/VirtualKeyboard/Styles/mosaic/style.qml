@@ -5,43 +5,46 @@ import QtQuick
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Styles
 import QtCore
+import Mosaic.Controls
 
 // Mosaic: Windows Phone style keyboard, derived from Qt Virtual Keyboard's
 // default style (same license as the original, see the header above).
-// Flat dark keys with thin gaps, no rounded corners, white text, the accent
-// colour on the pressed key and on enter. The accent is read from Mosaic's
-// shared ~/.config/mosaic/theme.ini (needs QML_XHR_ALLOW_FILE_READ=1, which
-// the shell sets); cobalt otherwise.
+//
+// Measured from the Windows Phone 8 keyboard reference images (325 px wide):
+// a #212021 board, every key the same flat #4a494a with ~4 px between keys,
+// lower-case letters, white glyphs. Pressed keys, the character preview and
+// the accent-key popups take the accent colour; enter is a plain key.
+// Light theme (Theme.light): a #dddddd board, #f5f5f5 keys, black labels
+// and glyphs (the *-000.svg images); a latched Shift turns dark.
+// The design grid is those images ×10 (3250 × 2310), so the numbers below
+// are the reference pixels ×10.
 KeyboardStyle {
     id: currentStyle
 
-    readonly property color accentColor: {
-        const x = new XMLHttpRequest()
-        try {
-            x.open("GET", StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mosaic/theme.ini", false)
-            x.send()
-            const m = /accent=(#[0-9a-fA-F]{6})/.exec(x.responseText || "")
-            if (m) return m[1]
-        } catch (e) {}
-        return "#0050ef"
-    }
+    // Live accent shared by every Mosaic app.
+    readonly property color accentColor: Theme.accent
     readonly property bool compactSelectionList: [InputEngine.InputMode.Pinyin, InputEngine.InputMode.Cangjie, InputEngine.InputMode.Zhuyin].indexOf(InputContext.inputEngine.inputMode) !== -1
-    readonly property string fontFamily: "Selawik"
-    readonly property real keyBackgroundMargin: Math.max(1, Math.round(5 * scaleHint))
-    readonly property real keyContentMargin: Math.round(40 * scaleHint)
-    readonly property real keyIconScale: scaleHint * 0.8
+    readonly property string fontFamily: Theme.fontFamily
+    readonly property real keyBackgroundMargin: Math.max(1, Math.round(20 * scaleHint))
+    readonly property real keyContentMargin: Math.round(64 * scaleHint)
+    readonly property real keyIconScale: scaleHint * 1.27
     readonly property string resourcePrefix: Qt.resolvedUrl("./")
+    // Sideways the keys are shorter: labels grow back towards their portrait size.
+    readonly property real labelBoost: keyboardDesignWidth / keyboardDesignHeight > 2 ? 1.35 : 1
 
     readonly property string inputLocale: InputContext.locale
-    property color primaryColor: "#1f1f1f"
-    // Function keys (shift, backspace, space…): a lighter grey, as on the phone.
-    property color primaryLightColor: "#555555"
-    property color primaryDarkColor: "#383838"
-    property color textOnPrimaryColor: "#ffffff"
+    readonly property bool light: Theme.light
+    property color primaryColor: light ? "#dddddd" : "#212021"
+    property color primaryLightColor: light ? "#f5f5f5" : "#4a494a"
+    property color primaryDarkColor: light ? "#f5f5f5" : "#4a494a"
+    property color textOnPrimaryColor: light ? "#000000" : "#ffffff"
     property color secondaryColor: accentColor
-    property color secondaryLightColor: Qt.lighter(accentColor, 1.3)
+    property color secondaryLightColor: Qt.lighter(accentColor, 1.25)
     property color secondaryDarkColor: Qt.darker(accentColor, 1.3)
     property color textOnSecondaryColor: "#ffffff"
+    // Shift latched (and caps lock): the key inverts (white with a dark
+    // arrow; in the light theme, dark with a light arrow).
+    property color shiftActiveColor: light ? "#000000" : "#ffffff"
 
     property color keyboardBackgroundColor: primaryColor
     property color normalKeyBackgroundColor: primaryDarkColor
@@ -59,6 +62,12 @@ KeyboardStyle {
     property color selectionListBackgroundColor: primaryColor
     property color navigationHighlightColor: accentColor
 
+    // A key glyph: black on the light theme's keys, white on the dark ones
+    // and on the accent (pressed keys, popups).
+    function glyph(name, onAccent) {
+        return resourcePrefix + "images/" + name + (light && !onAccent ? "-000.svg" : "-fff.svg")
+    }
+
     property real inputLocaleIndicatorOpacity: 1.0
     property Timer inputLocaleIndicatorHighlightTimer: Timer {
         interval: 1000
@@ -74,17 +83,20 @@ KeyboardStyle {
             sourceSize.width: 80 * keyIconScale
             sourceSize.height: 80 * keyIconScale
             smooth: false
-            source: resourcePrefix + "images/settings-fff.svg"
+            source: currentStyle.glyph("settings", false)
         }
     }
 
-    keyboardDesignWidth: 2560
-    // Taller keys than the default (phone keyboards fill ~40% of the screen).
-    keyboardDesignHeight: 1450
-    keyboardRelativeLeftMargin: 6 / keyboardDesignWidth
-    keyboardRelativeRightMargin: 6 / keyboardDesignWidth
-    keyboardRelativeTopMargin: 6 / keyboardDesignHeight
-    keyboardRelativeBottomMargin: 6 / keyboardDesignHeight
+    // Portrait: the reference grid. Landscape: same height units, wider (the
+    // shell sets Theme.keyboardAspect), so sizes stay tied to the key height.
+    keyboardDesignWidth: 2310 * Theme.keyboardAspect
+    keyboardDesignHeight: 2310
+    // Board edge to the first key: 4 px at the sides, 7 at the top, 5 at the
+    // bottom, minus the key's own background margin.
+    keyboardRelativeLeftMargin: 20 / keyboardDesignWidth
+    keyboardRelativeRightMargin: 20 / keyboardDesignWidth
+    keyboardRelativeTopMargin: 50 / keyboardDesignHeight
+    keyboardRelativeBottomMargin: 30 / keyboardDesignHeight
 
     keyboardBackground: Rectangle {
         color: keyboardBackgroundColor
@@ -109,7 +121,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 60 * scaleHint
+                    pixelSize: 96 * scaleHint
                     capitalization: control.uppercased ? Font.AllUppercase : Font.MixedCase
                 }
             }
@@ -122,7 +134,7 @@ KeyboardStyle {
             Text {
                 id: keyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 // Centred and larger, as on the phone.
                 verticalAlignment: Text.AlignVCenter
@@ -130,7 +142,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: (control.displayText.length > 1 ? 70 : 110) * scaleHint
+                    pixelSize: (control.displayText.length > 1 ? 125 : 160) * scaleHint * labelBoost
                     capitalization: control.uppercased ? Font.AllUppercase : Font.MixedCase
                 }
             }
@@ -189,7 +201,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 88 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/backspace-fff.svg"
+                source: currentStyle.glyph("backspace", control.pressed)
             }
         }
         states: [
@@ -220,20 +232,25 @@ KeyboardStyle {
         ]
     }
 
+    // Language key: the two-letter code of the current layout ("PT", "EN").
     languageKeyPanel: KeyPanel {
         id: languageKeyPanel
         Rectangle {
             id: languageKeyBackground
             radius: 0
-            color: control && control.highlighted ? highlightedKeyBackgroundColor : normalKeyBackgroundColor
+            color: normalKeyBackgroundColor
             anchors.fill: languageKeyPanel
             anchors.margins: keyBackgroundMargin
-            Image {
-                id: languageKeyIcon
+            Text {
+                id: languageKeyText
                 anchors.centerIn: parent
-                sourceSize.height: 127 * keyIconScale
-                smooth: false
-                source: resourcePrefix + "images/globe-fff.svg"
+                text: InputContext.locale.slice(0, 2).toUpperCase()
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
+                font {
+                    family: fontFamily
+                    weight: Font.Normal
+                    pixelSize: 125 * scaleHint * labelBoost
+                }
             }
         }
         states: [
@@ -244,20 +261,12 @@ KeyboardStyle {
                     target: languageKeyBackground
                     color: accentColor
                 }
-                PropertyChanges {
-                    target: languageKeyIcon
-                    opacity: 0.75
-                }
             },
             State {
                 name: "disabled"
                 when: !control.enabled
                 PropertyChanges {
-                    target: languageKeyBackground
-                    opacity: 0.8
-                }
-                PropertyChanges {
-                    target: languageKeyIcon
+                    target: languageKeyText
                     opacity: 0.2
                 }
             }
@@ -269,7 +278,7 @@ KeyboardStyle {
         Rectangle {
             id: enterKeyBackground
             radius: 0
-            color: accentColor
+            color: normalKeyBackgroundColor
             anchors.fill: enterKeyPanel
             anchors.margins: keyBackgroundMargin
             Image {
@@ -297,11 +306,11 @@ KeyboardStyle {
                     case EnterKeyAction.Send:
                     case EnterKeyAction.Next:
                     case EnterKeyAction.Done:
-                        return resourcePrefix + "images/check-fff.svg"
+                        return currentStyle.glyph("check", control.pressed)
                     case EnterKeyAction.Search:
-                        return resourcePrefix + "images/search-fff.svg"
+                        return currentStyle.glyph("search", control.pressed)
                     default:
-                        return resourcePrefix + "images/enter-fff.svg"
+                        return currentStyle.glyph("enter", control.pressed)
                     }
                 }
             }
@@ -313,15 +322,15 @@ KeyboardStyle {
                 fontSizeMode: Text.HorizontalFit
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 50 * scaleHint
-                    capitalization: Font.AllUppercase
+                    pixelSize: 125 * scaleHint * labelBoost
+                    capitalization: Font.MixedCase
                 }
                 anchors.fill: parent
-                anchors.margins: Math.round(42 * scaleHint)
+                anchors.margins: Math.round(67 * scaleHint)
             }
         }
         states: [
@@ -373,7 +382,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 127 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/hidekeyboard-fff.svg"
+                source: currentStyle.glyph("hidekeyboard", control.pressed)
             }
         }
         states: [
@@ -415,29 +424,31 @@ KeyboardStyle {
             Image {
                 id: shiftKeyIcon
                 anchors.centerIn: parent
-                sourceSize.height: 134 * keyIconScale
+                sourceSize.height: 90 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/shift-fff.svg"
+                source: currentStyle.glyph("shift", control.pressed)
+            }
+            Rectangle {
+                id: capsLockBar
+                visible: InputContext.capsLockActive
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Math.round(70 * scaleHint)
+                width: Math.round(130 * scaleHint)
+                height: Math.max(1, Math.round(14 * scaleHint))
+                color: light ? "#ffffff" : "#000000"
             }
             states: [
                 State {
-                    name: "capsLockActive"
-                    when: InputContext.capsLockActive
+                    name: "shiftActive"
+                    when: InputContext.capsLockActive || InputContext.shiftActive
                     PropertyChanges {
                         target: shiftKeyBackground
-                        color: capsLockKeyAccentColor
+                        color: shiftActiveColor
                     }
                     PropertyChanges {
                         target: shiftKeyIcon
-                        source: resourcePrefix + "images/shift-c5d6b6.svg"
-                    }
-                },
-                State {
-                    name: "shiftActive"
-                    when: InputContext.shiftActive
-                    PropertyChanges {
-                        target: shiftKeyIcon
-                        source: resourcePrefix + "images/shift-80c342.svg"
+                        source: resourcePrefix + (light ? "images/shift-fff.svg" : "images/shift-000.svg")
                     }
                 }
             ]
@@ -480,15 +491,15 @@ KeyboardStyle {
             anchors.margins: keyBackgroundMargin
             Text {
                 id: spaceKeyText
-                text: Qt.locale(InputContext.locale).nativeLanguageName
-                color: keyTextColor
-                opacity: inputLocaleIndicatorOpacity
-                Behavior on opacity { PropertyAnimation { duration: 250 } }
+                // "espaço" / "space", as the phone labels it in each language.
+                readonly property var labels: ({ pt: "espaço", en: "space", es: "espacio" })
+                text: labels[InputContext.locale.slice(0, 2)] || ""
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 anchors.centerIn: parent
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 60 * scaleHint
+                    pixelSize: 125 * scaleHint * labelBoost
                 }
             }
         }
@@ -523,7 +534,7 @@ KeyboardStyle {
             Text {
                 id: symbolKeyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.fill: parent
@@ -531,8 +542,8 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 60 * scaleHint
-                    capitalization: Font.AllUppercase
+                    pixelSize: 125 * scaleHint * labelBoost
+                    capitalization: Font.MixedCase
                 }
             }
         }
@@ -575,7 +586,7 @@ KeyboardStyle {
             Text {
                 id: modeKeyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.fill: parent
@@ -583,8 +594,8 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 60 * scaleHint
-                    capitalization: Font.AllUppercase
+                    pixelSize: 125 * scaleHint * labelBoost
+                    capitalization: Font.MixedCase
                 }
             }
             Rectangle {
@@ -642,7 +653,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 127 * keyIconScale
                 smooth: false
-                source: resourcePrefix + (keyboard.handwritingMode ? "images/textmode-fff.svg" : "images/handwriting-fff.svg")
+                source: currentStyle.glyph(keyboard.handwritingMode ? "textmode" : "handwriting", control.pressed)
             }
         }
         states: [
@@ -691,7 +702,7 @@ KeyboardStyle {
             radius: 0
             readonly property int largeTextHeight: Math.round(height / 3 * 2)
             readonly property int smallTextHeight: Math.round(height / 3)
-            readonly property int smallTextMargin: Math.round(3 * scaleHint)
+            readonly property int smallTextMargin: Math.round(5 * scaleHint)
             Text {
                 id: characterPreviewText
                 color: popupTextColor
@@ -705,7 +716,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 82 * scaleHint
+                    pixelSize: 131 * scaleHint
                 }
             }
             Text {
@@ -723,7 +734,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 62 * scaleHint
+                    pixelSize: 99 * scaleHint
                 }
             }
             Text {
@@ -741,7 +752,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 62 * scaleHint
+                    pixelSize: 99 * scaleHint
                 }
             }
             Text {
@@ -759,7 +770,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 62 * scaleHint
+                    pixelSize: 99 * scaleHint
                 }
             }
             Text {
@@ -777,7 +788,7 @@ KeyboardStyle {
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 62 * scaleHint
+                    pixelSize: 99 * scaleHint
                 }
             }
             states: State {
@@ -791,8 +802,8 @@ KeyboardStyle {
         }
     }
 
-    alternateKeysListItemWidth: 120 * scaleHint
-    alternateKeysListItemHeight: 170 * scaleHint
+    alternateKeysListItemWidth: 191 * scaleHint
+    alternateKeysListItemHeight: 271 * scaleHint
     alternateKeysListDelegate: Item {
         id: alternateKeysListItem
         width: alternateKeysListItemWidth
@@ -805,7 +816,7 @@ KeyboardStyle {
             font {
                 family: fontFamily
                 weight: Font.Normal
-                pixelSize: 60 * scaleHint
+                pixelSize: 96 * scaleHint
             }
             anchors.centerIn: parent
         }
@@ -824,7 +835,7 @@ KeyboardStyle {
     }
     alternateKeysListBackground: Item {
         Rectangle {
-            readonly property real margin: 20 * scaleHint
+            readonly property real margin: 32 * scaleHint
             x: -margin
             y: -margin
             width: parent.width + 2 * margin
@@ -838,14 +849,14 @@ KeyboardStyle {
         }
     }
 
-    selectionListHeight: 85 * scaleHint
+    selectionListHeight: 460 * scaleHint
     selectionListDelegate: SelectionListItem {
         id: selectionListItem
         width: Math.round(selectionListLabel.width + selectionListLabel.anchors.leftMargin * 2)
         Text {
             id: selectionListLabel
             anchors.left: parent.left
-            anchors.leftMargin: Math.round((compactSelectionList ? 50 : 140) * scaleHint)
+            anchors.leftMargin: Math.round((compactSelectionList ? 80 : 140) * scaleHint)
             anchors.verticalCenter: parent.verticalCenter
             text: decorateText(display, wordCompletionLength)
             color: selectionListTextColor
@@ -853,7 +864,7 @@ KeyboardStyle {
             font {
                 family: fontFamily
                 weight: Font.Normal
-                pixelSize: 44 * scaleHint
+                pixelSize: 170 * scaleHint
             }
             function decorateText(text, wordCompletionLength) {
                 if (wordCompletionLength > 0) {
@@ -864,10 +875,10 @@ KeyboardStyle {
         }
         Rectangle {
             id: selectionListSeparator
-            width: 4 * scaleHint
-            height: 36 * scaleHint
+            width: 6 * scaleHint
+            height: 57 * scaleHint
             radius: 0
-            color: selectionListSeparatorColor
+            color: "transparent"
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.left
         }
@@ -940,14 +951,14 @@ KeyboardStyle {
                         return "Abc"
                     }
                 }
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.margins: keyContentMargin
                 font {
                     family: fontFamily
                     weight: Font.Normal
-                    pixelSize: 44 * scaleHint
+                    pixelSize: 70 * scaleHint
                     capitalization: {
                         if (InputContext.capsLockActive)
                             return Font.AllUppercase
@@ -965,10 +976,10 @@ KeyboardStyle {
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.lineWidth = 1
-                ctx.strokeStyle = Qt.rgba(0xFF, 0xFF, 0xFF)
+                ctx.strokeStyle = keyTextColor
                 ctx.clearRect(0, 0, width, height)
                 var i
-                var margin = Math.round(30 * scaleHint)
+                var margin = Math.round(48 * scaleHint)
                 if (control.horizontalRulers) {
                     for (i = 0; i < control.horizontalRulers.length; i++) {
                         ctx.beginPath()
@@ -978,7 +989,7 @@ KeyboardStyle {
                             ctx.moveTo(margin, y)
                             ctx.lineTo(rightMargin, y)
                         } else {
-                            var dashLen = Math.round(20 * scaleHint)
+                            var dashLen = Math.round(32 * scaleHint)
                             for (var dash = margin, dashCount = 0;
                                  dash < rightMargin; dash += dashLen, dashCount++) {
                                 if ((dashCount & 1) === 0) {
@@ -1017,8 +1028,8 @@ KeyboardStyle {
                 ctx.lineWidth = 10
                 ctx.strokeStyle = Qt.rgba(0, 0, 0)
             } else {
-                ctx.lineWidth = 10 * scaleHint
-                ctx.strokeStyle = Qt.rgba(0xFF, 0xFF, 0xFF)
+                ctx.lineWidth = 16 * scaleHint
+                ctx.strokeStyle = keyTextColor
             }
             ctx.lineCap = "round"
             ctx.fillStyle = ctx.strokeStyle
@@ -1104,7 +1115,7 @@ KeyboardStyle {
             font {
                 family: fontFamily
                 weight: Font.Normal
-                pixelSize: 44 * scaleHint
+                pixelSize: 70 * scaleHint
             }
         }
         TextMetrics {
@@ -1112,7 +1123,7 @@ KeyboardStyle {
             font {
                 family: fontFamily
                 weight: Font.Normal
-                pixelSize: 44 * scaleHint
+                pixelSize: 70 * scaleHint
             }
             text: "X"
         }
@@ -1121,7 +1132,7 @@ KeyboardStyle {
             font {
                 family: fontFamily
                 weight: Font.Normal
-                pixelSize: 44 * scaleHint
+                pixelSize: 70 * scaleHint
             }
             elide: Text.ElideRight
             elideWidth: languageListItem.width - languageListLabel.anchors.leftMargin - languageListLabel.anchors.rightMargin
@@ -1176,7 +1187,7 @@ KeyboardStyle {
     fullScreenInputBackground: Item {
     }
 
-    fullScreenInputMargins: Math.round(30 * scaleHint)
+    fullScreenInputMargins: Math.round(48 * scaleHint)
 
     fullScreenInputPadding: 0
 
@@ -1188,11 +1199,11 @@ KeyboardStyle {
 
     fullScreenInputColor: selectionListTextColor
 
-    fullScreenInputFont.pixelSize: 44 * scaleHint
+    fullScreenInputFont.pixelSize: 70 * scaleHint
 
     functionPopupListDelegate: Item {
         id: functionPopupListItem
-        readonly property real iconMargin: 40 * scaleHint
+        readonly property real iconMargin: 64 * scaleHint
         readonly property real iconWidth: 144 * keyIconScale
         readonly property real iconHeight: 144 * keyIconScale
         width: iconWidth + 2 * iconMargin
@@ -1217,7 +1228,7 @@ KeyboardStyle {
 
     functionPopupListBackground: Item {
         Rectangle {
-            readonly property real backgroundMargin: 20 * scaleHint
+            readonly property real backgroundMargin: 32 * scaleHint
             x: -backgroundMargin
             y: -backgroundMargin
             width: parent.width + 2 * backgroundMargin

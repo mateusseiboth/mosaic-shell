@@ -14,9 +14,9 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 |---|---|---|
 | ![Action Center](docs/screenshots/actioncenter.png) | ![Expanded](docs/screenshots/actioncenter-expanded.png) | ![Toast](docs/screenshots/toast.png) |
 
-| Lock screen | Power off |
-|---|---|
-| ![Lock](docs/screenshots/lock.png) | ![Power off](docs/screenshots/power.png) |
+| Lock screen | Power off | Keyboard | Alarm |
+|---|---|---|---|
+| ![Lock](docs/screenshots/lock.png) | ![Power off](docs/screenshots/power.png) | ![Keyboard](docs/screenshots/keyboard.png) | ![Alarm](docs/screenshots/alarm.png) |
 
 ## Part of Mosaic
 
@@ -25,27 +25,60 @@ Developed for the Xiaomi 11 Lite 5G NE (`lisa`) running Arch Linux ARM on a main
 | **mosaic-shell** | Start, app list, window management, status bar, navigation |
 | [mosaic-greeter](https://github.com/mateusseiboth/mosaic-greeter) | Login screen for greetd that lets you pick the session (Mosaic, Phosh, Plasma Mobile…) |
 | [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) | Shared QML controls: Pivot, AppBar, tilt, toggles, theme, icons |
+| [mosaic-settings](https://github.com/mateusseiboth/mosaic-settings) | Configurações: every Windows 10 Mobile settings category |
+| [mosaic-phone](https://github.com/mateusseiboth/mosaic-phone) | Telefone: history, keypad, incoming and in-call screens |
+| [mosaic-messaging](https://github.com/mateusseiboth/mosaic-messaging) | Mensagens: SMS conversations |
+| [mosaic-people](https://github.com/mateusseiboth/mosaic-people) | Pessoas: contacts, contact card, vCard |
+| [mosaic-calendar](https://github.com/mateusseiboth/mosaic-calendar) | Calendário: day, week, month and year, reminders |
+| [mosaic-alarms](https://github.com/mateusseiboth/mosaic-alarms) | Alarmes |
+| [mosaic-calculator](https://github.com/mateusseiboth/mosaic-calculator) | Calculadora |
+| [mosaic-weather](https://github.com/mateusseiboth/mosaic-weather) | Clima: now, daily and hourly forecast |
+| [mosaic-files](https://github.com/mateusseiboth/mosaic-files) | Arquivos: phone and SD card |
+| [mosaic-mail](https://github.com/mateusseiboth/mosaic-mail) | Email: IMAP/SMTP accounts, conversations |
+| [mosaic-notes](https://github.com/mateusseiboth/mosaic-notes) | Notas: notebooks, lists, checklists |
+| [mosaic-recorder](https://github.com/mateusseiboth/mosaic-recorder) | Gravador de voz |
+| [mosaic-maps](https://github.com/mateusseiboth/mosaic-maps) | Mapas: OpenStreetMap, search, directions |
+| [mosaic-store](https://github.com/mateusseiboth/mosaic-store) | Loja: Flathub apps through Flatpak, Waydroid apps |
+| [mosaic-camera](https://github.com/mateusseiboth/mosaic-camera) | Câmera |
+| [mosaic-photos](https://github.com/mateusseiboth/mosaic-photos) | Fotos |
+| [mosaic-music](https://github.com/mateusseiboth/mosaic-music) | Música |
+| [mosaic-video](https://github.com/mateusseiboth/mosaic-video) | Vídeos |
 
 ## Status
 
 Early work. It does today:
 
 - Start screen: small / medium / wide tiles packed in four columns, live tiles that flip, a live clock tile, the tilt-and-sink press effect.
-- Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts.
+- Live tiles for any app: write `~/.cache/mosaic/tiles/<desktop id>.json` = `{"count": 3, "back": ["line", …]}` and the tile shows the count beside its glyph and turns over to the lines (Clima's `weather-tile.json` and Notas' `notes-tile.json` are read too). Pinned ("secondary") tiles: an app leaves `~/.cache/mosaic/pins/<name>.json` = `{"title", "icon", "exec", "back"?}` and the shell adds the tile to Start (kept in `start.json`); tapping it runs `exec`.
+- Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts. Leaving an app, its window swings out before Start's tiles come in; after unlocking, Start's tiles come in too.
+- First start ("vamos começar"): a welcome and the accent colour, once (`first_run_done` in `shell.ini`).
+- Glance screen (`glance=true`, Configurações > Tela de bloqueio): with the screen "off", time and date in dim grey at the lowest backlight, moving every minute; a double tap wakes the phone.
+- Search (the navigation bar's magnifier) finds apps and people (People's contacts), each under its own header; a person opens their card.
 - App list (swipe left, or the arrow under the tiles) with letter headers and the letter jump grid.
 - Tiles tilt toward the finger and sink at the centre, like on the phone.
 - Navigation bar: back, Start, search. Hold back for the task switcher: cards side by side with the app's icon, name and ×; tap to switch, swipe down or × to close.
 - Status bar with live data over D-Bus: cellular bars and network type (ModemManager), Wi-Fi strength (NetworkManager), battery and charging (UPower), clock.
 - Action Center: pull down from the status bar. Quick actions that work (Wi-Fi, Bluetooth, airplane mode, mute, camera, settings), "Expandir" for the full set, brightness slider (logind), notifications grouped by app; tap to open, swipe right to dismiss, "Limpar tudo".
-- Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top.
+- Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top; their buttons (actions) appear in the Action Center; apps turned off in Configurações > Notificações (`notifications.ini`) stay quiet; the Action Center survives a restart (`~/.local/share/mosaic/notifications.json`).
+- What is playing in any MPRIS player (Música, Firefox, mpv…) shows in the volume banner and on the lock screen with previous, play/pause and next.
 - Incoming SMS (ModemManager) notify even when Messaging is closed.
 - Volume keys show the volume banner (PipeWire through `wpctl`).
-- On-screen keyboard (Qt Virtual Keyboard) in a Windows Phone style — flat dark keys, accent on the pressed key and on enter — that also types into apps over text-input. The style lives in `qml/keyboard/QtQuick/VirtualKeyboard/Styles/mosaic` (derived from Qt's default style, GPL-3.0); install it under `/usr/share/mosaic/qml/QtQuick/VirtualKeyboard/Styles/mosaic`.
+- On-screen keyboard (Qt Virtual Keyboard) measured from the Windows Phone 8 keyboard: ten flat keys a row on a dark board, lower-case letters, shift and backspace one and a half keys wide, `&123 , space . enter` underneath, the accent on the pressed key and its preview, a white shift key while latched (underlined for caps lock), accents on hold (á, ã, ç…), two pages of symbols, a phone pad for numbers and a language key (PT/EN) when more than one language is on (`keyboard_layouts` in `shell.ini`). It also types into apps over text-input. The style lives in `qml/keyboard/QtQuick/VirtualKeyboard/Styles/mosaic` (derived from Qt's default style, GPL-3.0) and the layouts in `qml/keyboard/layouts`; install them as `/usr/share/mosaic/qml/QtQuick/VirtualKeyboard/Styles/mosaic` and `/usr/share/mosaic/keyboard/layouts`.
 - Lock screen: clock, date and an icon per app with its notification count; swipe up for the PIN pad, checked with PAM (`dist/pam.d/mosaic`). A short press of the power key locks; holding it drops the "deslize para baixo para desligar" curtain (logind). Power off only acts on the device (`eglfs`) or with `MOSAIC_ALLOW_POWER=1`, so a nested test never turns the desktop off.
-- The accent colour is shared by every app and changes live (`~/.config/mosaic/theme.ini`).
+- The accent colour and the light or dark theme are shared by every app and change live (`~/.config/mosaic/theme.ini`, `accent` and `background=light|dark`); GTK / libadwaita apps follow them too (light or dark style and the nearest GNOME accent, through gsettings).
+- Light theme: white Start with tiles in the accent colour, a light status bar with black icons, light Action Center, toasts and app list, a light keyboard (`#dddddd` board, `#f5f5f5` keys, black labels); the lock screen keeps its photo or accent and the navigation bar stays black.
+- Alarms and calendar reminders ring even with their apps closed: the accent banner at the top, over the lock screen, with "adiar por" and "adiar" / "descartar" (reads `~/.config/mosaic/alarms.json` from Alarmes and `~/.local/share/mosaic/reminders.json` from Calendário).
+- Screen rotation for apps (iio-sensor-proxy, off with the rotation lock): the app turns upright, the status bar hides, the navigation bar stays on its edge with its icons turned, and the keyboard turns with the app, spanning the long edge with wide, short keys. Start, the app list and the task switcher stay in portrait, as on the phone; upside down is ignored.
+- Fullscreen apps (video, games) get the whole screen; swipe up from the bottom edge for the navigation bar. A playing video keeps the screen on (idle-inhibit).
+- Dialogs (file chooser, about…) closing return to their app, not to Start.
+- Wayland protocols for apps: xdg-shell, xdg-decoration, xdg-output, text-input (v2, and v3 for GTK), idle-inhibit and presentation-time when the installed QtWayland has them (wp_viewporter is not exposed to QML by QtWayland 6.11), linux-dmabuf, clipboard and drag and drop.
 - Apps found from `.desktop` files; tile glyphs come from each app's `-symbolic` icon, drawn white.
 
-Next: the built-in apps (Settings, Messaging, Phone, Music, Camera), then live tile updates over D-Bus.
+Built-in apps live in their own repositories (table above). Next: live tile updates over D-Bus for any app.
+
+### Session
+
+`dist/mosaic-session` starts the shell on DRM/KMS. Once the compositor is up it exports `WAYLAND_DISPLAY=mosaic-0` and friends to D-Bus and systemd and starts `mosaic-session.target` (install `dist/systemd/mosaic-session.target` in `/usr/lib/systemd/user`), which brings up `graphical-session.target` and the XDG autostart entries; both stop when the shell exits. Portals use the GTK backend (`dist/mosaic-portals.conf`). X11 apps run when [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) is installed: the session starts it on `:12` and the shell gives that display to the apps it launches.
 
 The PIN is the user's password, so on the phone use a numeric password (as with other Linux phone shells).
 

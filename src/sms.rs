@@ -94,6 +94,7 @@ pub fn watch(sink: Box<dyn Fn(Event) + Send + Sync>) {
                             .map(|d| d.as_secs() as i64)
                             .unwrap_or(0),
                         has_default_action: false,
+                        actions: Vec::new(),
                     }));
                 }
                 seeded = true;
