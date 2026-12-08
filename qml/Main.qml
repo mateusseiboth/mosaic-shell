@@ -87,6 +87,10 @@ WaylandCompositor {
         property bool clock24h: true
         property string notificationSound: ""
         property string ringtone: ""
+        // Glance screen: a dim clock while the screen is "off".
+        property bool glance: false
+        // The first-start pages ran once.
+        property bool firstRunDone: true
 
         // key=value pairs of the [shell] section; QSettings quotes values with commas.
         function parse(text) {
@@ -130,12 +134,15 @@ WaylandCompositor {
             clock24h = bool("clock_24h", true)
             notificationSound = str("notification_sound", "")
             ringtone = str("ringtone", "")
+            glance = bool("glance", false)
+            firstRunDone = bool("first_run_done", false)
         }
         // Only the keys the shell itself changes (from the Action Center).
         function write() {
             store.screen_timeout = screenTimeout
             store.quiet = quiet
             store.rotation_lock = rotationLock
+            store.first_run_done = firstRunDone
             store.sync()
         }
         property Settings store: Settings {
@@ -144,6 +151,7 @@ WaylandCompositor {
             property int screen_timeout: 60
             property bool quiet: false
             property bool rotation_lock: false
+            property bool first_run_done: false
         }
         property Timer poll: Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: prefs.read() }
     }
@@ -879,6 +887,11 @@ WaylandCompositor {
                             () => save("alarm"),
                             () => { alarmBanner.dismiss(); pages.toStart(); start.contentY = Math.max(0, start.contentHeight - start.height) },
                             () => save("start-end"),
+                            () => firstRun.show(),
+                            () => save("firstrun"),
+                            () => firstRun.step = 1,
+                            () => save("firstrun-accent"),
+                            () => firstRun.open = false,
                         ]
                         if (demo.length > 0) steps.push(
                             () => open(demo[0]),
@@ -1040,6 +1053,21 @@ WaylandCompositor {
                     }
                 }
 
+                // First start: welcome and accent colour, once.
+                FirstRun {
+                    id: firstRun
+                    z: 99
+                    onFinished: { prefs.firstRunDone = true; prefs.write() }
+                    Connections {
+                        target: prefs
+                        // Not during the --screenshots walks (they show it themselves).
+                        function onFirstRunDoneChanged() {
+                            const walking = Qt.application.arguments.some(a => a.startsWith("--screenshots") || a.startsWith("--polish-shots"))
+                            if (!prefs.firstRunDone && !walking) firstRun.show()
+                        }
+                    }
+                }
+
                 PowerCurtain {
                     id: curtain
                     anchors.fill: parent
@@ -1159,6 +1187,8 @@ WaylandCompositor {
                         lockScreen.lockNow()
                         off = true
                         sysStatus.setScreen(false)
+                        // Glance: the lowest backlight step, for the dim clock.
+                        if (prefs.glance) sysStatus.setBacklight(0.01)
                     }
                     function wake() {
                         off = false
@@ -1180,7 +1210,44 @@ WaylandCompositor {
                     z: 300
                     color: "black"
                     visible: screen.off
-                    MouseArea { anchors.fill: parent }
+                    MouseArea {
+                        anchors.fill: parent
+                        // With the glance screen on, a double tap wakes the phone.
+                        onDoubleClicked: if (prefs.glance) screen.wake()
+                    }
+
+                    // Glance screen: time and date in dim grey; it moves a little
+                    // every minute so no pixel stays lit for long.
+                    Column {
+                        id: glanceClock
+                        visible: prefs.glance
+                        x: Theme.pageMargin
+                        property date now: new Date()
+                        Timer {
+                            interval: 60000
+                            running: screen.off && prefs.glance
+                            repeat: true
+                            triggeredOnStart: true
+                            onTriggered: {
+                                glanceClock.now = new Date()
+                                glanceClock.y = shell.height * (0.15 + Math.random() * 0.45)
+                            }
+                        }
+                        Text {
+                            text: Qt.formatTime(glanceClock.now, prefs.clock24h ? "HH:mm" : "h:mm")
+                            color: "#808080"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontHuge
+                            font.weight: Font.Light
+                        }
+                        Text {
+                            leftPadding: 4
+                            text: glanceClock.now.toLocaleDateString(Qt.locale(), "dddd, d 'de' MMMM")
+                            color: "#606060"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontMedium
+                        }
+                    }
                 }
 
                 Timer {
