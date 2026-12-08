@@ -427,6 +427,12 @@ WaylandCompositor {
                     // Apps may have been installed or removed meanwhile.
                     apps.refresh()
                     if (mode === "home") { pages.toStart(); return }
+                    // The app on screen swings out around its left edge first, as on the phone.
+                    const shown = mode === "app" && current >= 0 ? windowItems.itemAt(current) : null
+                    if (shown) { shown.leave(); return }
+                    finishGoingHome()
+                }
+                function finishGoingHome() {
                     mode = "home"
                     pendingId = ""
                     start.turnstileIn()
@@ -555,6 +561,7 @@ WaylandCompositor {
                         }
 
                         Repeater {
+                            id: windowItems
                             model: windows
                             delegate: ShellSurfaceItem {
                                 id: surf
@@ -646,6 +653,17 @@ WaylandCompositor {
                                     id: enter
                                     target: swing; property: "angle"
                                     from: -75; to: 0; duration: 300; easing.type: Easing.OutCubic
+                                }
+                                // Leaving for Start: swing away, then Start's tiles come in.
+                                function leave() { exit.restart() }
+                                SequentialAnimation {
+                                    id: exit
+                                    NumberAnimation {
+                                        target: swing; property: "angle"
+                                        from: 0; to: 80; duration: 200; easing.type: Easing.InCubic
+                                    }
+                                    // Still leaving (a double tap may have opened the switcher meanwhile).
+                                    ScriptAction { script: { swing.angle = 0; if (shell.mode === "app") shell.finishGoingHome() } }
                                 }
 
                                 onSurfaceDestroyed: {
@@ -855,6 +873,8 @@ WaylandCompositor {
                             () => save("power"),
                             () => { curtain.hide(); win.requestActivate(); search.show(); Qt.inputMethod.show() },
                             () => save("keyboard"),
+                            () => search.box.text = "an",
+                            () => save("search"),
                             () => { search.hide(); alarmBanner.ring({ kind: "alarm", title: "06:30", detail: "academia", sound: "" }) },
                             () => save("alarm"),
                             () => { alarmBanner.dismiss(); pages.toStart(); start.contentY = Math.max(0, start.contentHeight - start.height) },
@@ -935,6 +955,7 @@ WaylandCompositor {
                     z: 15
                     apps: apps
                     onLaunch: (i) => shell.launch(i, apps.names[i], apps.icons[i])
+                    onOpenContact: (id, name) => shell.launchPin("mosaic-people --contact " + id, name, "")
                 }
 
                 Timer { id: doubleTap; interval: 350 }
@@ -979,6 +1000,7 @@ WaylandCompositor {
                     battery: sysStatus.battery
                     charging: sysStatus.charging
                     background: prefs.lockBackground
+                    onUnlockedNow: if (shell.mode === "home") { start.turnProgress = 1; start.turnstileIn() }
                     media: nowPlaying
                     showNotifications: prefs.lockNotifications
                 }

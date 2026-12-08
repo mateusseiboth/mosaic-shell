@@ -45,7 +45,8 @@ Early work. It does today:
 
 - Start screen: small / medium / wide tiles packed in four columns, live tiles that flip, a live clock tile, the tilt-and-sink press effect.
 - Live tiles for any app: write `~/.cache/mosaic/tiles/<desktop id>.json` = `{"count": 3, "back": ["line", …]}` and the tile shows the count beside its glyph and turns over to the lines (Clima's `weather-tile.json` and Notas' `notes-tile.json` are read too). Pinned ("secondary") tiles: an app leaves `~/.cache/mosaic/pins/<name>.json` = `{"title", "icon", "exec", "back"?}` and the shell adds the tile to Start (kept in `start.json`); tapping it runs `exec`.
-- Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts.
+- Turnstile out when an app launches; the app window swings in; splash in the accent colour while it starts. Leaving an app, its window swings out before Start's tiles come in; after unlocking, Start's tiles come in too.
+- Search (the navigation bar's magnifier) finds apps and people (People's contacts), each under its own header; a person opens their card.
 - App list (swipe left, or the arrow under the tiles) with letter headers and the letter jump grid.
 - Tiles tilt toward the finger and sink at the centre, like on the phone.
 - Navigation bar: back, Start, search. Hold back for the task switcher: cards side by side with the app's icon, name and ×; tap to switch, swipe down or × to close.

@@ -32,6 +32,8 @@ Item {
 
     // A ringing call shows Telefone above the lock screen for a while.
     property bool callOverride: false
+    // The lock screen just went away (Start's tiles come in, as on WP 8.1).
+    signal unlockedNow()
     visible: locked && !callOverride
     focus: locked
 
@@ -127,7 +129,7 @@ Item {
     SequentialAnimation {
         id: leave
         NumberAnimation { target: lock; property: "opacity"; to: 0; duration: Theme.durationNormal }
-        ScriptAction { script: { lock.locked = false; lock.opacity = 1; pin.text = "" } }
+        ScriptAction { script: { lock.locked = false; lock.opacity = 1; pin.text = ""; lock.unlockedNow() } }
     }
 
     // ---- Cover: clock, date and notification icons over the accent.
