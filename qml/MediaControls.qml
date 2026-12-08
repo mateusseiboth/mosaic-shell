@@ -9,6 +9,11 @@ Item {
     property var media      // Media
     // Cover and text, or only the buttons (lock screen keeps it compact).
     property bool showCover: true
+    // Text and buttons: the theme's, or white over the lock screen photo.
+    property color foreground: Theme.foreground
+    property color subtle: Theme.subtle
+    // Glyph on the filled disc while pressed.
+    property color pressedGlyph: Theme.background
 
     implicitHeight: 56
     visible: media && media.available
@@ -20,14 +25,14 @@ Item {
         Rectangle {
             anchors.centerIn: parent
             width: 40; height: 40; radius: 20
-            color: rb.pressed ? Theme.foreground : "transparent"
-            border.color: Theme.foreground
+            color: rb.pressed ? row.foreground : "transparent"
+            border.color: row.foreground
             border.width: 1.5
             Icon {
                 anchors.centerIn: parent
                 name: rb.glyph
                 size: 18
-                color: rb.pressed ? Theme.background : Theme.foreground
+                color: rb.pressed ? row.pressedGlyph : row.foreground
             }
         }
     }
@@ -39,7 +44,7 @@ Item {
         height: 52
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.accent
-        Icon { anchors.centerIn: parent; name: "music_note_2"; size: 24; visible: art.status !== Image.Ready }
+        Icon { anchors.centerIn: parent; name: "music_note_2"; size: 24; color: "#ffffff"; visible: art.status !== Image.Ready }
         Image {
             id: art
             anchors.fill: parent
@@ -60,7 +65,7 @@ Item {
             width: parent.width
             text: row.media ? row.media.title : ""
             elide: Text.ElideRight
-            color: Theme.foreground
+            color: row.foreground
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontNormal
         }
@@ -69,7 +74,7 @@ Item {
             visible: text.length > 0
             text: row.media ? row.media.artist : ""
             elide: Text.ElideRight
-            color: Theme.subtle
+            color: row.subtle
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSmall
         }

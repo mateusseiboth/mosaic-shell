@@ -69,6 +69,7 @@ Item {
                 anchors.centerIn: parent
                 name: panel.status && panel.status.muted ? "speaker_mute" : "speaker_2"
                 size: 18
+                color: panel.status && panel.status.muted ? "#ffffff" : Theme.foreground
             }
         }
         MediaControls {

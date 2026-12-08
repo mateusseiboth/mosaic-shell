@@ -332,7 +332,7 @@ Flickable {
                         anchors.centerIn: parent
                         name: eb.glyph
                         size: 18
-                        color: "#000000"
+                        color: Theme.background
                     }
                 }
             }

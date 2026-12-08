@@ -47,7 +47,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "deslize para baixo para desligar"
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontMediumLarge
                 font.weight: Font.Light
@@ -55,7 +55,7 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "↓"
-                color: Theme.foreground
+                color: "#ffffff"
                 font.pixelSize: Theme.fontLarge
                 SequentialAnimation on anchors.verticalCenterOffset {
                     running: curtain.shown

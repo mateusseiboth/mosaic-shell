@@ -63,10 +63,13 @@ pub fn parse_pin(text: &str) -> Option<Pin> {
     usable.then_some(pin)
 }
 
+/// Reads one app's own tile file into live tile data.
+type ParseLive = fn(&str) -> Option<Live>;
+
 /// Every live tile found under `cache` (…/.cache/mosaic), by desktop id.
 pub fn load_live(cache: &Path) -> BTreeMap<String, Live> {
     let mut out = BTreeMap::new();
-    let legacy: [(&str, &str, fn(&str) -> Option<Live>); 2] = [
+    let legacy: [(&str, &str, ParseLive); 2] = [
         ("weather-tile.json", "org.mosaic.Weather", parse_weather),
         ("notes-tile.json", "org.mosaic.Notes", parse_notes),
     ];

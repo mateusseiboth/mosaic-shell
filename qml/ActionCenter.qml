@@ -131,6 +131,7 @@ Item {
                                 y: 11
                                 name: qa.action.icon
                                 size: 22
+                                color: qa.on ? "#ffffff" : Theme.foreground
                                 opacity: qa.usable ? 1 : 0.5
                             }
                             Text {
@@ -138,7 +139,7 @@ Item {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qa.action.label
                                 elide: Text.ElideRight
-                                color: Theme.foreground
+                                color: qa.on ? "#ffffff" : Theme.foreground
                                 opacity: qa.usable ? 1 : 0.5
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
@@ -338,7 +339,7 @@ Item {
                                 id: actionLabel
                                 anchors.centerIn: parent
                                 text: actionButton.modelData.label
-                                color: Theme.foreground
+                                color: actionButton.pressed ? "#ffffff" : Theme.foreground
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSmall
                             }

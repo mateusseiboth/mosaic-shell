@@ -26,10 +26,11 @@ WaylandCompositor {
     }
     SystemStatus { id: sysStatus }
     Session { id: session }
-    // GTK apps follow the accent chosen in Configurações (and the dark style).
+    // GTK apps follow the accent and the light or dark theme chosen in Configurações.
     Connections {
         target: Theme
-        function onAccentChanged() { session.applyDesktopTheme(Theme.accent.toString()) }
+        function onAccentChanged() { session.applyDesktopTheme(Theme.accent.toString(), Theme.light) }
+        function onLightChanged() { session.applyDesktopTheme(Theme.accent.toString(), Theme.light) }
     }
     PolkitAgent { id: polkitAgent }
     Orientation { id: orientation }
@@ -236,7 +237,7 @@ WaylandCompositor {
     //   text-input-v3     GTK's on-screen keyboard
     //   idle-inhibit      a playing video keeps the screen on
     Component.onCompleted: {
-        session.applyDesktopTheme(Theme.accent.toString())
+        session.applyDesktopTheme(Theme.accent.toString(), Theme.light)
         const optional = [
             ["import QtWayland.Compositor; TextInputManagerV3 {}", "text-input-v3 (GTK apps get no keyboard)"],
             ["import QtWayland.Compositor; IdleInhibitManagerV1 {}", "idle-inhibit"],
@@ -290,6 +291,10 @@ WaylandCompositor {
                 height: win.height / k
                 scale: k
                 transformOrigin: Item.TopLeft
+
+            // The window colour again, as an item: grabToImage() (screenshots)
+            // leaves the window colour out, and the light theme's is white.
+            Rectangle { anchors.fill: parent; color: Theme.background }
 
             Item {
                 id: shell
@@ -914,7 +919,7 @@ WaylandCompositor {
                     visible: !shell.fullscreen && !shell.sideways
                     z: 25   // stays visible over the Action Center, as on the phone
                     status: sysStatus
-                    background: Qt.tint(Theme.background, Qt.rgba(0.122, 0.122, 0.122, actionCenter.progress))
+                    background: Qt.tint(Theme.background, Qt.rgba(Theme.chrome.r, Theme.chrome.g, Theme.chrome.b, actionCenter.progress))
                     clock24h: prefs.clock24h
 
                     // Pull down from the status bar for the Action Center.

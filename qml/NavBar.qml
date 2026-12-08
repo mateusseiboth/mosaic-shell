@@ -2,6 +2,7 @@ import QtQuick
 import Mosaic.Controls
 
 // On-screen navigation bar: back, start, search (WP 10 Mobile style).
+// Black with white glyphs in both themes, as on the phone.
 Rectangle {
     id: bar
     color: "#000000"
@@ -50,7 +51,7 @@ Rectangle {
         NavButton {
             onTapped: bar.back()
             onHeld: bar.backHeld()
-            Icon { anchors.centerIn: parent; name: "arrow_left"; size: 22 }
+            Icon { anchors.centerIn: parent; name: "arrow_left"; size: 22; color: "#ffffff" }
         }
 
         // Start: our own mark (one wide and two small tiles), not a Microsoft logo.
@@ -58,15 +59,15 @@ Rectangle {
             onTapped: bar.home()
             Item {
                 anchors.fill: parent
-                Rectangle { x: 0; y: 0; width: 22; height: 10; color: Theme.foreground }
-                Rectangle { x: 0; y: 12; width: 10; height: 10; color: Theme.foreground }
-                Rectangle { x: 12; y: 12; width: 10; height: 10; color: Theme.foreground }
+                Rectangle { x: 0; y: 0; width: 22; height: 10; color: "#ffffff" }
+                Rectangle { x: 0; y: 12; width: 10; height: 10; color: "#ffffff" }
+                Rectangle { x: 12; y: 12; width: 10; height: 10; color: "#ffffff" }
             }
         }
 
         NavButton {
             onTapped: bar.search()
-            Icon { anchors.centerIn: parent; name: "search"; size: 22 }
+            Icon { anchors.centerIn: parent; name: "search"; size: 22; color: "#ffffff" }
         }
     }
 }

@@ -150,7 +150,7 @@ Item {
                 anchors.leftMargin: 8
                 anchors.verticalCenter: glyphImg.verticalCenter
                 text: tile.count > 99 ? "99+" : tile.count
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontExtraLarge
                 font.weight: Font.Light
@@ -159,7 +159,7 @@ Item {
                 visible: tile.hasCount && tile.size === "small"
                 anchors { right: parent.right; bottom: parent.bottom; margins: 5 }
                 text: tile.count > 99 ? "99+" : tile.count
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSmall
             }
@@ -167,7 +167,7 @@ Item {
                 visible: tile.frontText.length > 0
                 anchors { left: parent.left; top: parent.top; margins: 10 }
                 text: tile.frontText
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? Theme.fontMedium : 44
                 font.weight: Font.Light
@@ -176,7 +176,7 @@ Item {
                 visible: tile.icon.length === 0 && tile.glyph.length === 0 && tile.frontText.length === 0
                 anchors.centerIn: parent
                 text: tile.title.charAt(0).toUpperCase()
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? 28 : 44
                 font.weight: Font.Light
@@ -186,7 +186,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                 text: tile.title
                 elide: Text.ElideRight
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSmall
             }
@@ -200,7 +200,7 @@ Item {
                 text: tile.backText
                 wrapMode: Text.Wrap
                 verticalAlignment: Text.AlignBottom
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: tile.size === "small" ? Theme.fontSmall : Theme.fontMedium
                 font.weight: Font.Light

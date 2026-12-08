@@ -161,7 +161,7 @@ Item {
                 visible: lock.battery >= 0 && (lock.charging || lock.battery <= 20)
                 leftPadding: 4
                 text: (lock.charging ? "Carregando · " : "Bateria fraca · ") + lock.battery + "%"
-                color: Theme.foreground
+                color: "#ffffff"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontNormal
             }
@@ -170,6 +170,9 @@ Item {
                 width: lock.width - Theme.pageMargin * 2
                 height: implicitHeight
                 media: lock.media
+                foreground: "#ffffff"
+                subtle: "#ccffffff"
+                pressedGlyph: "#000000"
             }
 
             // One icon per app with notifications, and how many.
@@ -199,7 +202,7 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.count
-                            color: Theme.foreground
+                            color: "#ffffff"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontNormal
                         }

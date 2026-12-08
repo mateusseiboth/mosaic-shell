@@ -13,6 +13,8 @@ Item {
     // it into the Action Center's grey while that is pulled down.
     property color background: Theme.background
     property bool clock24h: true
+    // Empty signal bars and Wi-Fi arcs: the foreground, faded.
+    readonly property color dim: Qt.rgba(Theme.foreground.r, Theme.foreground.g, Theme.foreground.b, 0.35)
     property date now: new Date()
     // Ticks on the minute, so the clock never lags behind.
     Timer {
@@ -43,7 +45,7 @@ Item {
                     width: 3
                     height: 3 + index * 2
                     anchors.bottom: parent.bottom
-                    color: index < parent.level ? Theme.foreground : "#59ffffff"
+                    color: index < parent.level ? Theme.foreground : bar.dim
                 }
             }
         }
@@ -73,14 +75,16 @@ Item {
             height: 12
             anchors.verticalCenter: parent.verticalCenter
             readonly property int level: bar.status ? Math.max(1, Math.ceil(bar.status.wifiStrength / 25)) : 0
+            readonly property color lit: Theme.foreground
             onLevelChanged: requestPaint()
+            onLitChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
                 const cx = width / 2, cy = height
                 // Dot, then three arcs.
                 for (let i = 0; i < 4; i++) {
-                    ctx.strokeStyle = ctx.fillStyle = i < level ? "#ffffff" : "#59ffffff"
+                    ctx.strokeStyle = ctx.fillStyle = i < level ? lit : bar.dim
                     if (i === 0) {
                         ctx.beginPath(); ctx.arc(cx, cy - 1.5, 1.6, 0, Math.PI * 2); ctx.fill()
                     } else {
@@ -130,11 +134,14 @@ Item {
                 anchors.centerIn: shell
                 width: 8; height: 12
                 visible: bar.status && bar.status.charging
+                // The bolt in the foreground, outlined in the background.
+                readonly property bool light: Theme.light
+                onLightChanged: requestPaint()
                 onPaint: {
                     const c = getContext("2d")
                     c.reset()
-                    c.fillStyle = "#ffffff"
-                    c.strokeStyle = "#000000"
+                    c.fillStyle = light ? "#000000" : "#ffffff"
+                    c.strokeStyle = light ? "#ffffff" : "#000000"
                     c.lineWidth = 1.2
                     c.beginPath()
                     c.moveTo(5.5, 0); c.lineTo(0.5, 7); c.lineTo(3.8, 7)

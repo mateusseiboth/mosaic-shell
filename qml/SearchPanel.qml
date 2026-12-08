@@ -120,7 +120,7 @@ Rectangle {
                     sourceSize: Qt.size(56, 56)
                     fillMode: Image.PreserveAspectFit
                 }
-                Icon { anchors.centerIn: parent; visible: !row.isApp; name: "person"; size: 26 }
+                Icon { anchors.centerIn: parent; visible: !row.isApp; name: "person"; size: 26; color: "#ffffff" }
             }
             Column {
                 anchors.left: badge.right

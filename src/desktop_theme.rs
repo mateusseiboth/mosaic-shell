@@ -1,5 +1,6 @@
-//! Make GTK / libadwaita apps follow Mosaic's look: dark style and the
-//! closest of GNOME's accent colours to the phone accent.
+//! Make GTK / libadwaita apps follow Mosaic's look: dark or light style
+//! (theme.ini `background`) and the closest of GNOME's accent colours to the
+//! phone accent.
 
 use std::process::{Command, Stdio};
 
@@ -38,11 +39,27 @@ pub fn find_gnome_accent(hex: &str) -> &'static str {
     GNOME_ACCENTS.iter().min_by_key(|(_, rgb)| distance(*rgb)).map(|(name, _)| *name).unwrap_or("blue")
 }
 
-/// Dark style and the matching accent, through gsettings (ignored when
-/// gsettings or the keys are missing, e.g. before GNOME 47).
-pub fn apply(accent_hex: &str) {
+/// GNOME's color-scheme for Mosaic's light or dark theme.
+pub fn find_color_scheme(light: bool) -> &'static str {
+    if light { "default" } else { "prefer-dark" }
+}
+
+/// Running as the Mosaic session (mosaic-session sets XDG_CURRENT_DESKTOP)?
+/// Nested in another desktop or taking screenshots, the user's own desktop
+/// settings must stay as they are.
+pub fn is_mosaic_session(current_desktop: Option<&str>) -> bool {
+    current_desktop == Some("Mosaic")
+}
+
+/// Light or dark style and the matching accent, through gsettings (ignored
+/// when gsettings or the keys are missing, e.g. before GNOME 47), only in the
+/// Mosaic session.
+pub fn apply(accent_hex: &str, light: bool) {
+    if !is_mosaic_session(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()) {
+        return;
+    }
     let accent = find_gnome_accent(accent_hex);
-    let settings = [("color-scheme", "prefer-dark"), ("accent-color", accent)];
+    let settings = [("color-scheme", find_color_scheme(light)), ("accent-color", accent)];
     std::thread::spawn(move || {
         for (key, value) in settings {
             let _ = Command::new("gsettings")
@@ -82,6 +99,20 @@ mod tests {
         assert_eq!(find_gnome_accent("#aa00ff"), "purple"); // violeta
         assert_eq!(find_gnome_accent("#647687"), "slate"); // aço
         assert_eq!(find_gnome_accent("#f0a30a"), "yellow"); // âmbar
+    }
+
+    #[test]
+    fn only_the_mosaic_session_touches_the_desktop_settings() {
+        assert!(is_mosaic_session(Some("Mosaic")));
+        assert!(!is_mosaic_session(Some("GNOME")));
+        assert!(!is_mosaic_session(Some("")));
+        assert!(!is_mosaic_session(None));
+    }
+
+    #[test]
+    fn light_theme_asks_for_the_default_scheme() {
+        assert_eq!(find_color_scheme(true), "default");
+        assert_eq!(find_color_scheme(false), "prefer-dark");
     }
 
     #[test]

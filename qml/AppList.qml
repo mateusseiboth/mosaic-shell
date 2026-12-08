@@ -257,7 +257,7 @@ Item {
         id: jump
         property bool open: false
         anchors.fill: parent
-        color: "#e6000000"
+        color: Theme.light ? "#e6ffffff" : "#e6000000"
         visible: opacity > 0
         opacity: open ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -298,7 +298,7 @@ Item {
                         anchors.left: parent.left; anchors.bottom: parent.bottom
                         anchors.margins: 8
                         text: cellRect.modelData
-                        color: cellRect.has ? Theme.foreground : "#555"
+                        color: cellRect.has ? "#ffffff" : (Theme.light ? Theme.disabled : "#555555")
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontLarge
                         font.weight: Font.Light

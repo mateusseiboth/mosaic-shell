@@ -14,6 +14,8 @@ import Mosaic.Controls
 // a #212021 board, every key the same flat #4a494a with ~4 px between keys,
 // lower-case letters, white glyphs. Pressed keys, the character preview and
 // the accent-key popups take the accent colour; enter is a plain key.
+// Light theme (Theme.light): a #dddddd board, #f5f5f5 keys, black labels
+// and glyphs (the *-000.svg images); a latched Shift turns dark.
 // The design grid is those images ×10 (3250 × 2310), so the numbers below
 // are the reference pixels ×10.
 KeyboardStyle {
@@ -31,16 +33,18 @@ KeyboardStyle {
     readonly property real labelBoost: keyboardDesignWidth / keyboardDesignHeight > 2 ? 1.35 : 1
 
     readonly property string inputLocale: InputContext.locale
-    property color primaryColor: "#212021"
-    property color primaryLightColor: "#4a494a"
-    property color primaryDarkColor: "#4a494a"
-    property color textOnPrimaryColor: "#ffffff"
+    readonly property bool light: Theme.light
+    property color primaryColor: light ? "#dddddd" : "#212021"
+    property color primaryLightColor: light ? "#f5f5f5" : "#4a494a"
+    property color primaryDarkColor: light ? "#f5f5f5" : "#4a494a"
+    property color textOnPrimaryColor: light ? "#000000" : "#ffffff"
     property color secondaryColor: accentColor
     property color secondaryLightColor: Qt.lighter(accentColor, 1.25)
     property color secondaryDarkColor: Qt.darker(accentColor, 1.3)
     property color textOnSecondaryColor: "#ffffff"
-    // Shift latched (and caps lock): a white key with a dark arrow.
-    property color shiftActiveColor: "#ffffff"
+    // Shift latched (and caps lock): the key inverts (white with a dark
+    // arrow; in the light theme, dark with a light arrow).
+    property color shiftActiveColor: light ? "#000000" : "#ffffff"
 
     property color keyboardBackgroundColor: primaryColor
     property color normalKeyBackgroundColor: primaryDarkColor
@@ -58,6 +62,12 @@ KeyboardStyle {
     property color selectionListBackgroundColor: primaryColor
     property color navigationHighlightColor: accentColor
 
+    // A key glyph: black on the light theme's keys, white on the dark ones
+    // and on the accent (pressed keys, popups).
+    function glyph(name, onAccent) {
+        return resourcePrefix + "images/" + name + (light && !onAccent ? "-000.svg" : "-fff.svg")
+    }
+
     property real inputLocaleIndicatorOpacity: 1.0
     property Timer inputLocaleIndicatorHighlightTimer: Timer {
         interval: 1000
@@ -73,7 +83,7 @@ KeyboardStyle {
             sourceSize.width: 80 * keyIconScale
             sourceSize.height: 80 * keyIconScale
             smooth: false
-            source: resourcePrefix + "images/settings-fff.svg"
+            source: currentStyle.glyph("settings", false)
         }
     }
 
@@ -124,7 +134,7 @@ KeyboardStyle {
             Text {
                 id: keyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 // Centred and larger, as on the phone.
                 verticalAlignment: Text.AlignVCenter
@@ -191,7 +201,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 88 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/backspace-fff.svg"
+                source: currentStyle.glyph("backspace", control.pressed)
             }
         }
         states: [
@@ -235,7 +245,7 @@ KeyboardStyle {
                 id: languageKeyText
                 anchors.centerIn: parent
                 text: InputContext.locale.slice(0, 2).toUpperCase()
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 font {
                     family: fontFamily
                     weight: Font.Normal
@@ -296,11 +306,11 @@ KeyboardStyle {
                     case EnterKeyAction.Send:
                     case EnterKeyAction.Next:
                     case EnterKeyAction.Done:
-                        return resourcePrefix + "images/check-fff.svg"
+                        return currentStyle.glyph("check", control.pressed)
                     case EnterKeyAction.Search:
-                        return resourcePrefix + "images/search-fff.svg"
+                        return currentStyle.glyph("search", control.pressed)
                     default:
-                        return resourcePrefix + "images/enter-fff.svg"
+                        return currentStyle.glyph("enter", control.pressed)
                     }
                 }
             }
@@ -312,7 +322,7 @@ KeyboardStyle {
                 fontSizeMode: Text.HorizontalFit
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 font {
                     family: fontFamily
                     weight: Font.Normal
@@ -372,7 +382,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 127 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/hidekeyboard-fff.svg"
+                source: currentStyle.glyph("hidekeyboard", control.pressed)
             }
         }
         states: [
@@ -416,7 +426,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 90 * keyIconScale
                 smooth: false
-                source: resourcePrefix + "images/shift-fff.svg"
+                source: currentStyle.glyph("shift", control.pressed)
             }
             Rectangle {
                 id: capsLockBar
@@ -426,7 +436,7 @@ KeyboardStyle {
                 anchors.bottomMargin: Math.round(70 * scaleHint)
                 width: Math.round(130 * scaleHint)
                 height: Math.max(1, Math.round(14 * scaleHint))
-                color: "#000000"
+                color: light ? "#ffffff" : "#000000"
             }
             states: [
                 State {
@@ -438,7 +448,7 @@ KeyboardStyle {
                     }
                     PropertyChanges {
                         target: shiftKeyIcon
-                        source: resourcePrefix + "images/shift-000.svg"
+                        source: resourcePrefix + (light ? "images/shift-fff.svg" : "images/shift-000.svg")
                     }
                 }
             ]
@@ -484,7 +494,7 @@ KeyboardStyle {
                 // "espaço" / "space", as the phone labels it in each language.
                 readonly property var labels: ({ pt: "espaço", en: "space", es: "espacio" })
                 text: labels[InputContext.locale.slice(0, 2)] || ""
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 anchors.centerIn: parent
                 font {
                     family: fontFamily
@@ -524,7 +534,7 @@ KeyboardStyle {
             Text {
                 id: symbolKeyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.fill: parent
@@ -576,7 +586,7 @@ KeyboardStyle {
             Text {
                 id: modeKeyText
                 text: control.displayText
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 anchors.fill: parent
@@ -643,7 +653,7 @@ KeyboardStyle {
                 anchors.centerIn: parent
                 sourceSize.height: 127 * keyIconScale
                 smooth: false
-                source: resourcePrefix + (keyboard.handwritingMode ? "images/textmode-fff.svg" : "images/handwriting-fff.svg")
+                source: currentStyle.glyph(keyboard.handwritingMode ? "textmode" : "handwriting", control.pressed)
             }
         }
         states: [
@@ -941,7 +951,7 @@ KeyboardStyle {
                         return "Abc"
                     }
                 }
-                color: keyTextColor
+                color: control && control.pressed ? textOnSecondaryColor : keyTextColor
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.margins: keyContentMargin
@@ -966,7 +976,7 @@ KeyboardStyle {
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.lineWidth = 1
-                ctx.strokeStyle = Qt.rgba(0xFF, 0xFF, 0xFF)
+                ctx.strokeStyle = keyTextColor
                 ctx.clearRect(0, 0, width, height)
                 var i
                 var margin = Math.round(48 * scaleHint)
@@ -1019,7 +1029,7 @@ KeyboardStyle {
                 ctx.strokeStyle = Qt.rgba(0, 0, 0)
             } else {
                 ctx.lineWidth = 16 * scaleHint
-                ctx.strokeStyle = Qt.rgba(0xFF, 0xFF, 0xFF)
+                ctx.strokeStyle = keyTextColor
             }
             ctx.lineCap = "round"
             ctx.fillStyle = ctx.strokeStyle

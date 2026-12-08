@@ -74,6 +74,7 @@ Item {
         id: panel
         width: parent.width
         height: content.height + Theme.pageMargin * 2
+        // Accent in both themes: everything on it is white.
         color: Theme.accent
         y: banner.shown ? 0 : -height - 4
         Behavior on y { NumberAnimation { duration: Theme.durationNormal; easing.type: Easing.OutCubic } }
@@ -92,11 +93,13 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     name: banner.current && banner.current.kind === "reminder" ? "calendar" : "clock_alarm"
                     size: 24
+                    color: "#ffffff"
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
                     text: banner.current && banner.current.kind === "reminder" ? "Lembrete" : "Alarme"
                     textStyle: "mediumLarge"
+                    color: "#ffffff"
                     font.weight: Font.DemiBold
                 }
             }
@@ -104,6 +107,7 @@ Item {
                 width: parent.width
                 text: banner.current ? banner.current.title : ""
                 textStyle: "extraLarge"
+                color: "#ffffff"
                 maximumLineCount: 2
                 elide: Text.ElideRight
             }
@@ -111,6 +115,7 @@ Item {
                 width: parent.width
                 visible: text.length > 0
                 text: banner.current ? banner.current.detail : ""
+                color: "#ffffff"
                 maximumLineCount: 2
                 elide: Text.ElideRight
             }
@@ -128,7 +133,7 @@ Item {
             Column {
                 width: parent.width
                 spacing: 2
-                Label { text: "adiar por"; textStyle: "subtle"; color: Theme.foreground; opacity: 0.8 }
+                Label { text: "adiar por"; textStyle: "subtle"; color: "#ffffff"; opacity: 0.8 }
                 Tilt {
                     width: parent.width
                     height: 44
@@ -136,13 +141,14 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         color: "transparent"
-                        border.color: Theme.foreground
+                        border.color: "#ffffff"
                         border.width: 2
                         Label {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
                             text: snoozeChoice.value === 60 ? "1 hora" : snoozeChoice.value + " minutos"
                             textStyle: "mediumLarge"
+                            color: "#ffffff"
                         }
                     }
                 }
@@ -154,11 +160,15 @@ Item {
                 Button {
                     width: (parent.width - Theme.margin) / 2
                     text: "adiar"
+                    foreground: "#ffffff"
+                    pressedText: Theme.accent
                     onClicked: banner.snooze()
                 }
                 Button {
                     width: (parent.width - Theme.margin) / 2
                     text: "descartar"
+                    foreground: "#ffffff"
+                    pressedText: Theme.accent
                     onClicked: banner.dismiss()
                 }
             }
