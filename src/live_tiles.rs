@@ -83,18 +83,16 @@ pub fn load_live(cache: &Path) -> BTreeMap<String, Live> {
     out
 }
 
-/// Pin requests waiting under `cache`, by request name; the files are
-/// removed once read (a broken one too, so it isn't retried forever).
+/// Pin requests waiting under `cache`, by request name. Each *.json read is
+/// removed (a broken one too, so it isn't retried forever); anything else,
+/// such as a request still being written to a temporary file, stays.
 pub fn take_pins(cache: &Path) -> Vec<(String, Pin)> {
     let dir = cache.join("pins");
-    let pins =
-        read_json_files(&dir).into_iter().filter_map(|(name, text)| parse_pin(&text).map(|p| (name, p))).collect();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
-        }
+    let files = read_json_files(&dir);
+    for (name, _) in &files {
+        let _ = std::fs::remove_file(dir.join(format!("{name}.json")));
     }
-    pins
+    files.into_iter().filter_map(|(name, text)| parse_pin(&text).map(|p| (name, p))).collect()
 }
 
 /// (file stem, contents) of the *.json files in `dir`, sorted by name.
@@ -166,6 +164,15 @@ mod tests {
         assert_eq!(all["org.mosaic.Mail"].count, 2);
         assert_eq!(all["org.mosaic.Weather"].back, vec!["30°", "Rio"]);
         assert!(!all.contains_key("broken"));
+    }
+
+    #[test]
+    fn take_pins_leaves_a_request_still_being_written() {
+        let cache = scratch("writing");
+        std::fs::create_dir_all(cache.join("pins")).unwrap();
+        std::fs::write(cache.join("pins/ana.json.tmp"), r#"{"title":"Ana""#).unwrap();
+        assert!(take_pins(&cache).is_empty());
+        assert!(cache.join("pins/ana.json.tmp").exists());
     }
 
     #[test]
