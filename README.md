@@ -106,7 +106,7 @@ Running nested inside a desktop session, the notification server stays off becau
 
 `MOSAIC_QML_PATH` overrides where `Mosaic.Controls` is loaded from (default: `../mosaic-controls/qml`, then `/usr/share/mosaic/qml`).
 
-Tests: `cargo test` for the Rust side; `tests/run-qml.sh` for the keyboard (space bar gestures, key click) with `qmltestrunner` under `xvfb-run`, since the offscreen platform has no input method.
+Tests: `cargo test` for the Rust side; `tests/run-qml.sh` for the keyboard (space bar gestures, key click) with `qmltestrunner` under `xvfb-run`, since the offscreen platform has no input method; they tap, slide and trace with a real (synthetic) finger through the keyboard.
 
 ## Not affiliated with Microsoft
 

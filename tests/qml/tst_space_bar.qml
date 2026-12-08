@@ -13,6 +13,7 @@ TestCase {
     id: test
     name: "SpaceBar"
     width: 432; height: 700
+    visible: true
     when: windowShown
 
     TextInput { id: field; width: 400; height: 40 }
@@ -120,5 +121,19 @@ TestCase {
         tapSpace()
         compare(field.text.trim(), "casa.")
         compare(field.text, "casa. ")
+    }
+
+    // A real finger: press, slide, lift, through the keyboard's touch area.
+    function test_real_tap_and_slide() {
+        type("abcdef")
+        const p = space.mapToItem(test, space.width / 2, space.height / 2)
+        mousePress(test, p.x, p.y)
+        mouseRelease(test, p.x, p.y)
+        compare(field.text, "abcdef ")
+        mousePress(test, p.x, p.y)
+        for (let dx = 0; dx >= -space.step * 3 - 30; dx -= 6) mouseMove(test, p.x + dx, p.y)
+        mouseRelease(test, p.x - space.step * 3 - 30, p.y)
+        compare(field.text, "abcdef ")
+        verify(field.cursorPosition < 7)
     }
 }

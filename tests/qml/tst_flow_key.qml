@@ -10,6 +10,7 @@ TestCase {
     id: test
     name: "FlowKey"
     width: 432; height: 700
+    visible: true
     when: windowShown
 
     TextInput { id: field; width: 400; height: 40 }
@@ -133,5 +134,22 @@ TestCase {
         trace("bonita")
         InputContext.inputEngine.virtualKeyClick(Qt.Key_Space, " ", 0)
         compare(field.text, "casa bonita ")
+    }
+
+    // A real finger across the keys, through the keyboard's touch area.
+    function test_real_finger_traces_a_word() {
+        const stops = "casa".split("").map(l => letters[l].mapToItem(test, letters[l].width / 2, letters[l].height / 2))
+        mousePress(test, stops[0].x, stops[0].y)
+        for (let i = 1; i < stops.length; i++)
+            for (let t = 0.1; t <= 1.0001; t += 0.1)
+                mouseMove(test, stops[i - 1].x + (stops[i].x - stops[i - 1].x) * t, stops[i - 1].y + (stops[i].y - stops[i - 1].y) * t)
+        mouseRelease(test, stops[3].x, stops[3].y)
+        compare(field.text, "casa")
+    }
+
+    function test_real_tap_types_one_letter() {
+        const p = letters["q"].mapToItem(test, letters["q"].width / 2, letters["q"].height / 2)
+        mouseClick(test, p.x, p.y)
+        compare(field.text, "q")
     }
 }
