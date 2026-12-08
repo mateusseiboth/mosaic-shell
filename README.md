@@ -68,7 +68,7 @@ Built-in apps live in their own repositories (table above). Next: live tile upda
 
 ### Session
 
-`dist/mosaic-session` starts the shell on DRM/KMS. Once the compositor is up it exports `WAYLAND_DISPLAY=mosaic-0` and friends to D-Bus and systemd and starts `mosaic-session.target` (install `dist/systemd/mosaic-session.target` in `/usr/lib/systemd/user`), which brings up `graphical-session.target` and the XDG autostart entries; both stop when the shell exits. Portals use the GTK backend (`dist/mosaic-portals.conf`).
+`dist/mosaic-session` starts the shell on DRM/KMS. Once the compositor is up it exports `WAYLAND_DISPLAY=mosaic-0` and friends to D-Bus and systemd and starts `mosaic-session.target` (install `dist/systemd/mosaic-session.target` in `/usr/lib/systemd/user`), which brings up `graphical-session.target` and the XDG autostart entries; both stop when the shell exits. Portals use the GTK backend (`dist/mosaic-portals.conf`). X11 apps run when [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) is installed: the session starts it on `:12` and the shell gives that display to the apps it launches.
 
 The PIN is the user's password, so on the phone use a numeric password (as with other Linux phone shells).
 

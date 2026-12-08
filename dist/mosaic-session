@@ -50,12 +50,23 @@ if command -v waydroid >/dev/null && [ -d /var/lib/waydroid/images ] || [ -f /va
         exec waydroid session start
     ) >/dev/null 2>&1 &
 fi
+# X11 apps: xwayland-satellite (when installed) gives them an X server that
+# is just another Wayland client of the shell. The shell hands its display
+# to the apps it launches.
+if command -v xwayland-satellite >/dev/null; then
+    export MOSAIC_XWAYLAND_DISPLAY=:12
+    (
+        for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/mosaic-0" ] && break; sleep 1; done
+        WAYLAND_DISPLAY=mosaic-0 exec xwayland-satellite "$MOSAIC_XWAYLAND_DISPLAY"
+    ) >/dev/null 2>&1 &
+fi
 # Once the compositor's socket is up, tell D-Bus and systemd about it (so
 # portals and D-Bus activated apps open on Mosaic) and start the graphical
 # session with the XDG autostart entries (dist/systemd/mosaic-session.target).
 (
     for i in $(seq 1 30); do [ -S "$XDG_RUNTIME_DIR/mosaic-0" ] && break; sleep 1; done
     vars="WAYLAND_DISPLAY=mosaic-0 XDG_CURRENT_DESKTOP=Mosaic XDG_SESSION_DESKTOP=mosaic XDG_SESSION_TYPE=wayland"
+    [ -n "$MOSAIC_XWAYLAND_DISPLAY" ] && vars="$vars DISPLAY=$MOSAIC_XWAYLAND_DISPLAY"
     if command -v dbus-update-activation-environment >/dev/null; then
         # shellcheck disable=SC2086
         dbus-update-activation-environment --systemd $vars
