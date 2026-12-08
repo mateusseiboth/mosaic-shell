@@ -11,6 +11,7 @@ mod media;
 mod notifications;
 mod orientation;
 mod paths;
+mod png;
 mod polkit;
 mod power_profile;
 mod schedule;

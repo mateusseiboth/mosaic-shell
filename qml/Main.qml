@@ -17,6 +17,8 @@ import Mosaic.Keyboard
 WaylandCompositor {
     id: comp
     socketName: "mosaic-0"
+    // What an app copied stays pasteable after it quits.
+    retainedSelection: true
 
     AppModel {
         id: apps
@@ -266,14 +268,17 @@ WaylandCompositor {
                     speech.sayWithVoice(driving.spokenText(comp.contactName(summary), body))
                 return
             }
-            if (actionCenter.isOpen || prefs.quiet) return
-            if (prefs.notificationSound) {
+            const n = JSON.parse(json).find(x => x.id === id)
+            // Urgent ones (urgency 2) come through even on silent.
+            if (actionCenter.isOpen || (prefs.quiet && !(n && n.urgent))) return
+            if (prefs.notificationSound && !(n && n.silent)) {
                 notifySound.source = "file://" + prefs.notificationSound
                 notifySound.play()
             }
-            const n = JSON.parse(json).find(x => x.id === id)
             // A text shows who sent it by name when People knows the number.
-            toast.show(id, app, sms ? comp.contactName(summary) : summary, body, (n && shell.iconFor(n.desktop_entry)) || icon)
+            // The app's icon; without one, the picture the app sent.
+            toast.show(id, app, sms ? comp.contactName(summary) : summary, body,
+                       (n && shell.iconFor(n.desktop_entry)) || icon || (n && n.image) || "")
         }
     }
 
@@ -284,7 +289,13 @@ WaylandCompositor {
     ListModel { id: windows }
 
     XdgShell {
-        onToplevelCreated: (toplevel, xdgSurface) => {
+        // The app id and title come right after the window itself: decide
+        // once they are in whether this is a clipboard helper or an app.
+        onToplevelCreated: (toplevel, xdgSurface) => Qt.callLater(() => {
+            if (clipboardHelper.isHelper(toplevel.appId, toplevel.title)) clipboardHelper.take(xdgSurface)
+            else adoptWindow(toplevel, xdgSurface)
+        })
+        function adoptWindow(toplevel, xdgSurface) {
             console.info("mosaic-shell: window opened:", toplevel.appId || "(app id not set yet)")
             toplevel.appIdChanged.connect(() => {
                 console.info("mosaic-shell: app id:", toplevel.appId)
@@ -416,6 +427,15 @@ WaylandCompositor {
             Item {
                 id: shell
                 anchors.fill: parent
+
+                // wl-copy / wl-paste windows: focus out of sight, then back to the app.
+                ClipboardHelper {
+                    id: clipboardHelper
+                    refocus: () => {
+                        const item = windowItems.itemAt(shell.current)
+                        if (item && shell.mode === "app") item.takeFocus()
+                    }
+                }
                 transform: [
                     Scale { xScale: lens.factor; yScale: lens.factor },
                     Translate { x: -lens.panX; y: -lens.panY }

@@ -19,6 +19,7 @@ fn main() {
         QmlFile::from("qml/MediaControls.qml"),
         QmlFile::from("qml/FirstRun.qml"),
         QmlFile::from("qml/Magnifier.qml"),
+        QmlFile::from("qml/ClipboardHelper.qml"),
     ];
     CxxQtBuilder::new_qml_module(QmlModule::new("Mosaic.Shell").qml_files(files))
         .qt_module("Quick")

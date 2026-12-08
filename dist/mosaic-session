@@ -38,7 +38,7 @@ for v in gtk-3.0 gtk-4.0; do
 done
 # Waydroid binds the compositor's socket when its session starts: restart it
 # for this compositor, in the background (Android takes a while to boot).
-if command -v waydroid >/dev/null && [ -d /var/lib/waydroid/images ] || [ -f /var/lib/waydroid/waydroid.cfg ]; then
+if command -v waydroid >/dev/null && { [ -d /var/lib/waydroid/images ] || [ -f /var/lib/waydroid/waydroid.cfg ]; }; then
     (
         # Wait for the compositor's socket, then a little more for the shell
         # to settle: restarting too early left Android drawing nowhere.
