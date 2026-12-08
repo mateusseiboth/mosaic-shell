@@ -23,6 +23,10 @@ use std::path::Path;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
+unsafe extern "C" {
+    fn mosaic_register_screencopy();
+}
+
 fn main() {
     // Lets the shared Theme re-read ~/.config/mosaic/theme.ini (live accent changes).
     // SAFETY: set before any other thread starts.
@@ -53,6 +57,10 @@ fn main() {
         unsafe { std::env::set_var("LANG", "pt_BR.UTF-8") };
     }
     let mut app = QGuiApplication::new();
+    // The wlr-screencopy extension (cpp/screencopy.cpp): `ScreencopyManager`
+    // in the Mosaic.Screencopy QML module.
+    // SAFETY: registers a QML type; called once, before QML loads.
+    unsafe { mosaic_register_screencopy() };
     let mut engine = QQmlApplicationEngine::new();
 
     if let Some(app) = app.as_mut() {

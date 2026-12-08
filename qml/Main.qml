@@ -11,6 +11,7 @@ import QtWayland.Compositor.XdgShell
 import QtWayland.Compositor.PresentationTime
 import Mosaic.Shell
 import Mosaic.Keyboard
+import Mosaic.Screencopy
 
 // The shell is the Wayland compositor: apps are its clients, and their
 // windows are QML items we can animate (turnstile in, back to Start...).
@@ -346,6 +347,10 @@ WaylandCompositor {
             shell.showWindow(windows.count - 1)
         }
     }
+
+    // Screen capture for screen sharing (xdg-desktop-portal-wlr) and
+    // screenshot tools (grim): wlr-screencopy, cpp/screencopy.cpp.
+    ScreencopyManager {}
 
     // On-screen keyboard for apps: they ask for text input over these
     // protocols and the shell's keyboard (below) types into them.

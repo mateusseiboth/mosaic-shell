@@ -65,6 +65,7 @@ Early work. It does today:
 - Status bar with live data over D-Bus: cellular bars and network type (ModemManager), Wi-Fi strength (NetworkManager), battery and charging (UPower), clock.
 - Action Center: pull down from the status bar. Quick actions that work (Wi-Fi, Bluetooth, airplane mode, mute, camera, settings), "Expandir" for the full set, brightness slider (logind), notifications grouped by app; tap to open, swipe right to dismiss, "Limpar tudo".
 - Notification server (`org.freedesktop.Notifications`): any app's notifications show as a toast that drops from the top; their buttons (actions) appear in the Action Center; apps turned off in Configurações > Notificações (`notifications.ini`) stay quiet; the Action Center survives a restart (`~/.local/share/mosaic/notifications.json`). Hints from the spec are honoured: `desktop-entry` (icon and app), `image-data` (the picture, written to `~/.cache/mosaic/notifications/<id>.png`, shown when the app has no icon), `suppress-sound`, `transient` (toast only) and `urgency` 2 (shows even on silent).
+- Screen sharing and screenshots for apps: the shell speaks wlr-screencopy (`cpp/screencopy.cpp`, the window's own rendering copied into the client's buffer), so `xdg-desktop-portal-wlr` can share the screen in video calls and the browser, and `grim` takes screenshots. Install `xdg-desktop-portal-wlr`, `dist/mosaic-portals.conf` as `/usr/share/xdg-desktop-portal/mosaic-portals.conf` and `dist/xdg-desktop-portal-wlr/Mosaic` as `/etc/xdg/xdg-desktop-portal-wlr/Mosaic` (one screen, no chooser, 30 frames a second). `tests/run-screencopy.sh` captures the running shell with a small C client.
 - Android apps (Waydroid 1.6 or later): their notifications arrive through the same server (Waydroid forwards them over D-Bus, `desktop-entry=waydroid.<package>`), and copy and paste works both ways through `wl-copy`/`wl-paste` (Waydroid's clipboard service uses `pyclip`): the 1x1 window wl-clipboard opens to reach the clipboard never shows; it gets the keyboard for an instant and the app on screen gets it back. Install `wl-clipboard` and `python-pyclip` for it. What was copied stays pasteable after the app that copied it quits (`retainedSelection`). Android apps still type with Android's own keyboard: Waydroid's Wayland window speaks no text-input protocol.
 - What is playing in any MPRIS player (Música, Firefox, mpv…) shows in the volume banner and on the lock screen with previous, play/pause and next.
 - Incoming SMS (ModemManager) notify even when Messaging is closed.
@@ -90,7 +91,7 @@ The PIN is the user's password, so on the phone use a numeric password (as with 
 
 ## Building
 
-Needs Rust, Qt 6 (Base, Declarative, Wayland Compositor), and at run time UPower, NetworkManager, ModemManager, BlueZ and WirePlumber (`wpctl`) for the status data and a checkout of [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) next to this one:
+Needs Rust, Qt 6 (Base, Declarative, Wayland Compositor), `wayland-scanner` and the libwayland-server headers (the shell generates the wlr-screencopy code), and at run time UPower, NetworkManager, ModemManager, BlueZ and WirePlumber (`wpctl`) for the status data and a checkout of [mosaic-controls](https://github.com/mateusseiboth/mosaic-controls) next to this one:
 
 ```sh
 git clone https://github.com/mateusseiboth/mosaic-controls
@@ -99,7 +100,7 @@ cd mosaic-shell
 cargo run
 ```
 
-On a desktop it opens a 432×960 window (a 1080×2400 phone at 2.5x) and acts as a nested compositor: apps launched from the tiles appear inside it. Fedora packages: `rust cargo qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland-devel`. Arch: `rust qt6-base qt6-declarative qt6-wayland`.
+On a desktop it opens a 432×960 window (a 1080×2400 phone at 2.5x) and acts as a nested compositor: apps launched from the tiles appear inside it. Fedora packages: `rust cargo qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland-devel wayland-devel`. Arch: `rust qt6-base qt6-declarative qt6-wayland wayland`.
 
 Running nested inside a desktop session, the notification server stays off because the desktop already owns `org.freedesktop.Notifications`; run it under `dbus-run-session` to try notifications. Qt may send its log to the journal: set `QT_FORCE_STDERR_LOGGING=1` to see QML errors in the terminal.
 
