@@ -34,9 +34,15 @@ fn generate_protocols() -> PathBuf {
     let qt_scanner = qt_libexec().join("qtwaylandscanner");
     run_to_file(&qt_scanner, &["server-header"], &xml, &generated.join(format!("qwayland-server-{name}.h")));
     run_to_file(&qt_scanner, &["server-code"], &xml, &generated.join(format!("qwayland-server-{name}.cpp")));
-    cc::Build::new().file(&code).include(&generated).compile("mosaic-wayland-protocols");
-    println!("cargo::rustc-link-lib=wayland-server");
     generated
+}
+
+/// Compiles the generated C protocol code. Runs after the cxx-qt build so the
+/// static library comes after the code that uses it on the linker line.
+fn compile_protocol_code(generated: &Path) {
+    let code = generated.join("wlr-screencopy-unstable-v1-protocol.c");
+    cc::Build::new().file(&code).include(generated).compile("mosaic-wayland-protocols");
+    println!("cargo::rustc-link-lib=wayland-server");
 }
 
 fn main() {
@@ -71,4 +77,5 @@ fn main() {
         .cpp_file(protocols.join("qwayland-server-wlr-screencopy-unstable-v1.cpp"))
         .files(["src/bridge.rs", "src/bridge_system.rs", "src/bridge_schedule.rs"])
         .build();
+    compile_protocol_code(&protocols);
 }
